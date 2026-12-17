@@ -1,0 +1,16 @@
+{
+  "title": "광합성 영상 퀴즈",
+  "source": { "subject": "과학", "grade": 1 },
+  "questions": [
+    { "id": "q1", "type": "ox", "question": "광합성은 식물의 엽록체에서 일어난다.", "answer": "O", "explanation": "엽록체 속 엽록소가 빛에너지를 흡수해요.", "video_time": "01:05", "difficulty": 1 },
+    { "id": "q2", "type": "ox", "question": "광합성에 필요한 기체는 산소이다.", "answer": "X", "explanation": "광합성에는 이산화 탄소가 필요하고, 산소는 만들어져 나와요.", "video_time": "01:40", "difficulty": 1 },
+    { "id": "q3", "type": "ox", "question": "광합성으로 만들어진 포도당은 녹말로 바뀌어 저장될 수 있다.", "answer": "O", "explanation": "포도당은 물에 잘 녹아서, 잠시 녹말로 바뀌어 엽록체에 저장돼요.", "video_time": "02:30", "difficulty": 2 },
+    { "id": "q4", "type": "ox", "question": "빛의 세기가 강해질수록 광합성량은 끝없이 계속 늘어난다.", "answer": "X", "explanation": "빛이 어느 정도 이상 강해지면 광합성량은 더 늘지 않아요.", "video_time": "03:12", "difficulty": 2 },
+    { "id": "q5", "type": "ox", "question": "광합성에 쓰이는 물은 주로 뿌리에서 흡수한다.", "answer": "O", "explanation": "뿌리털로 흡수한 물이 물관을 따라 잎까지 올라가요.", "video_time": "01:55", "difficulty": 1 },
+    { "id": "q6", "type": "ox", "question": "온도가 높을수록 광합성은 언제나 더 활발해진다.", "answer": "X", "explanation": "알맞은 온도를 넘으면 오히려 광합성량이 줄어들어요.", "video_time": "03:50", "difficulty": 2 },
+    { "id": "q7", "type": "choice", "question": "광합성으로 만들어지는 기체는?", "choices": ["이산화 탄소", "산소", "질소", "수소"], "answer": 1, "explanation": "광합성 결과 포도당과 산소가 만들어져요.", "video_time": "01:40", "difficulty": 1 },
+    { "id": "q8", "type": "ox", "question": "아이오딘-아이오딘화 칼륨 용액은 녹말과 만나면 청람색으로 변한다.", "answer": "O", "explanation": "녹말 검출 반응이에요.", "video_time": "04:20", "difficulty": 2 },
+    { "id": "q9", "type": "short", "question": "엽록체 속에서 빛을 흡수하는 초록색 색소의 이름은?", "answer": ["엽록소", "클로로필"], "explanation": "엽록소(클로로필)가 빛에너지를 흡수해요.", "video_time": "01:05", "difficulty": 2 },
+    { "id": "q10", "type": "ox", "question": "이산화 탄소 농도가 높아지면 어느 정도까지는 광합성량이 늘어난다.", "answer": "O", "explanation": "일정 농도까지는 늘다가 더 늘지 않아요.", "video_time": "03:30", "difficulty": 3 }
+  ]
+}
