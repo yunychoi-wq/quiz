@@ -823,3 +823,4 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
 }
+.live-links{grid-column:1/-1;display:flex;gap:12px;justify-content:center;flex-wrap:wrap}.live-links a{text-decoration:none;text-align:center}.live-host{width:100%;font-size:21px;margin:12px 0}

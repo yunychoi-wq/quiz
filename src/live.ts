@@ -1,0 +1,182 @@
+﻿import Peer, { type DataConnection } from "peerjs";
+import { h } from "./ui";
+import { showQr } from "./qr-view";
+import type { Quiz, Question } from "./engine/quiz-schema";
+import "./live.css";
+
+type Phase="lobby"|"ask"|"reveal"|"final";
+type Player={name:string; link:DataConnection; score:number; hits:number; answer?:string; gain:number};
+type View={phase:Phase; index:number; count:number; question:string; options:string[]; solution:string; note:string; left:number; score:number; gain:number; rank:number; submitted:boolean; leaders:string[]};
+const button=(text:string,click:()=>void)=>h("button",{text,on:{click}});
+const line=(text:string)=>h("p",{text});
+const title=(text:string)=>h("h2",{text});
+const roomId=(code:string)=>"qb-class-v1-"+code;
+const norm=(v:string)=>v.trim().normalize("NFC").toLowerCase().replace(/\s+/g,"");
+function options(q:Question){
+ return q.type==="choice"?q.choices:q.type==="ox"?["O","X"]:[];
+}
+function solution(q:Question){
+ return q.type==="choice"?q.choices[q.answer]:q.type==="ox"?(q.answer?"O":"X"):q.answer.join(" / ");
+}
+function shell(app:HTMLElement){
+ const body=h("section",{class:"live"});
+ const leave=button("나가기",()=>{if(confirm("배틀에서 나갈까요? 교사가 나가면 방이 종료됩니다."))location.assign(location.pathname)});
+ app.replaceChildren(h("div",{class:"live-wrap"},h("header",{},h("strong",{text:"⚡ 실시간 배틀"}),leave),body));
+ window.scrollTo(0,0);
+ return body;
+}
+function clock(el:HTMLElement,deadline:number){
+ const tick=()=>{
+  el.textContent=deadline?Math.max(0,Math.ceil((deadline-Date.now())/1000))+"초":"시간 제한 없음";
+  if(el.isConnected&&Date.now()<deadline)setTimeout(tick,250);
+ };
+ tick();
+}
+function grid(labels:string[],pick?:(i:number)=>void){
+ const box=h("div",{class:"live-grid"});
+ labels.forEach((s,i)=>box.append(pick?button(s,()=>pick(i)):h("div",{text:s})));
+ return box;
+}
+export function host(app:HTMLElement,quiz:Quiz,seconds:number){
+ const box=shell(app),code=String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000);
+ const peer=new Peer(roomId(code));
+ const url=location.origin+location.pathname+"?room="+code;
+ let phase:Phase="lobby",index=-1,end=0,timer=0;
+ const players=new Map<string,Player>();
+ const all=()=>[...players.values()].sort((a,b)=>b.score-a.score);
+ const connected=()=>all().filter(p=>p.link.open);
+ const info=line("방을 여는 중…"),room=line(""),network=line("");
+ box.before(network);
+ box.replaceChildren(info);
+ const refresh=()=>{
+  const online=connected();
+  info.textContent="접속 "+online.length+"명"+(phase==="ask"?" · 제출 "+all().filter(p=>p.answer!==undefined).length+"명":"");
+  room.textContent=online.map(p=>p.name).join("   ·   ");
+ };
+ function send(p:Player,rank:number,leaders:string[]){
+  const q=quiz.questions[index];
+  const view:View={phase,index,count:quiz.questions.length,question:q?.question||"",options:q?options(q):[],
+   solution:phase==="reveal"?solution(q):"",note:phase==="reveal"?q.explanation||"":"",
+   left:end?Math.max(0,end-Date.now()):0,score:p.score,gain:p.gain,rank,submitted:p.answer!==undefined,leaders};
+  if(p.link.open)p.link.send(view);
+ }
+ function broadcast(single?:Player){
+  const list=all(),leaders=phase==="final"||phase==="reveal"?list.slice(0,5).map(p=>p.name+" · "+p.score+"점"):[];
+  let rank=1;
+  list.forEach((p,i)=>{if(i&&list[i-1].score!==p.score)rank=i+1;if(!single||single===p)send(p,rank,leaders)});
+  return leaders;
+ }
+ function ask(){
+  if(!connected().length)return alert("학생이 접속한 뒤 시작해 주세요.");
+  index++;phase="ask";
+  for(const p of players.values()){delete p.answer;p.gain=0}
+  const q=quiz.questions[index],time=h("b");
+  end=seconds?Date.now()+seconds*1000:0;
+  box.replaceChildren(line((index+1)+" / "+quiz.questions.length),time,title(q.question),grid(options(q)),info,button("마감 · 정답 공개",reveal));
+  clock(time,end);refresh();broadcast();
+  if(end)timer=window.setTimeout(reveal,seconds*1000);
+ }
+ function reveal(){
+  if(phase!=="ask")return;
+  clearTimeout(timer);phase="reveal";end=0;
+  const q=quiz.questions[index],labels=options(q);
+  const counts=labels.map((v,i)=>v+" · "+all().filter(p=>p.answer===String(i)).length+"명");
+  box.replaceChildren(title("정답  "+solution(q)),line(q.explanation||""),grid(counts),
+   line("정답 "+all().filter(p=>p.gain>0).length+"명 / 제출 "+all().filter(p=>p.answer!==undefined).length+"명"),
+   title("현재 TOP 5"),...broadcast().map(line),
+   index+1<quiz.questions.length?button("다음 문제",ask):button("최종 순위",finish));
+ }
+ function finish(){
+  phase="final";broadcast();
+  const list=all();
+  const save=button("결과 CSV 저장",()=>{
+   const rows=[["순위","퀴즈","방식","번호","별명","점수","맞힌 수","문제 수"],...list.map(p=>[list.findIndex(x=>x.score===p.score)+1,quiz.title,"실시간","",p.name,p.score,p.hits,quiz.questions.length])];
+   const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/^([\s]*[=+@-])/,"'$1").replace(/"/g,'""')+'"').join(",")).join("\r\n");
+   const a=h("a");a.href=URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv"}));a.download="battle.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  });
+  box.replaceChildren(title("🏆 최종 순위"),save,...list.map(p=>line((list.findIndex(x=>x.score===p.score)+1)+"위   "+p.name+" · "+p.score+"점   ("+p.hits+"개 정답)")));
+ }
+ peer.on("open",()=>{
+  if(index>=0)return;
+  box.replaceChildren(title(quiz.title),line("참여 코드"),h("strong",{class:"live-code",text:code}),
+   line("정답 500점 + 남은 시간에 따라 최대 500점 · "+(seconds?seconds+"초":"시간 제한 없음")),
+   button("참여 QR",()=>void showQr({url,title:quiz.title,badge:"실시간 배틀",tone:"solo",collecting:false})),
+   button("링크 복사",()=>void navigator.clipboard.writeText(url).then(()=>network.textContent="링크를 복사했어요.").catch(()=>prompt("참여 링크",url))),
+   info,room,button("첫 문제 시작",ask));refresh();
+ });
+ peer.on("error",e=>{network.textContent="연결 오류 ("+e.type+") · 학교망에서 WebRTC가 허용되는지 확인하세요. 방을 열 수 없으면 새로고침하세요."});
+ peer.on("disconnected",()=>{if(!peer.destroyed)peer.reconnect()});
+ peer.on("connection",link=>{
+  let player:Player|undefined;
+  link.on("open",()=>{
+   const {key,name}=link.metadata||{};
+   if(typeof key!=="string"||!/^[a-f0-9]{32}$/.test(key)||typeof name!=="string"||!name.trim()||name.length>14){link.close();return}
+   const prev=players.get(key);
+   if(!prev&&(phase!=="lobby"||players.size>=200||all().some(p=>p.name===name))){
+    link.send({error:"이미 시작했거나 인원이 찼거나 같은 별명이 있어요."});setTimeout(()=>link.close(),800);return;
+   }
+   if(prev){const old=prev.link;prev.link=link;old.close()}
+   player=prev||{name,link,score:0,hits:0,gain:0};
+   players.set(key,player);refresh();broadcast(player);
+  });
+  link.on("data",raw=>{
+   const p=player,d=raw as {index:number;answer:string};
+   if(!p||p.link!==link||phase!=="ask"||p.answer!==undefined||d?.index!==index||typeof d.answer!=="string"||!d.answer.trim()||d.answer.length>120)return;
+   if(end&&Date.now()>=end){reveal();return}
+   const q=quiz.questions[index];
+   const ok=q.type==="short"?q.answer.some(a=>norm(a)===norm(d.answer)):d.answer===String(q.type==="ox"?(q.answer?0:1):q.answer);
+   p.answer=d.answer;
+   if(ok){p.hits++;p.gain=500+(end?Math.round(500*(end-Date.now())/(seconds*1000)):0);p.score+=p.gain}
+   refresh();link.send({ack:index});
+  });
+  link.on("close",refresh);link.on("error",refresh);
+ });
+}
+export function join(app:HTMLElement,code:string){
+ const box=shell(app),name=h("input",{attrs:{placeholder:"별명 (14자 이내)",maxlength:"14",autocomplete:"off"}}),pin=h("input",{attrs:{placeholder:"6자리 참여 코드",maxlength:"6",inputmode:"numeric"}});
+ pin.value=code;
+ const warn=line("");
+ const peer=new Peer();
+ let current:DataConnection|undefined,queued=false; peer.on("open",()=>{if(queued){queued=false;connect()}});
+ const connect=()=>{
+  const value=pin.value.trim(),nick=name.value.trim();
+  if(!/^\d{6}$/.test(value)||!nick){warn.textContent="참여 코드와 별명을 입력하세요.";return}
+  if(!peer.open){queued=true;warn.textContent="연결 준비 중이에요. 잠시 기다리세요.";return}
+  const id="live-"+value;
+  const key=sessionStorage.getItem(id)||Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,"0")).join("");
+  sessionStorage.setItem(id,key);
+  current?.close();warn.textContent="교사와 연결 중…";
+  const link=current=peer.connect(roomId(value),{reliable:true,metadata:{key,name:nick}});
+  const retry=(text:string)=>{if(current===link){current=undefined;link.close();form(text)}};
+  let ready=false;
+  setTimeout(()=>{if(!ready)retry("연결 시간 초과 · 코드를 확인하고 다시 시도하세요.")},16000);
+  link.on("error",()=>retry("연결 오류 · 다시 입장하세요."));
+  link.on("close",()=>retry("연결이 끊겼어요. 같은 탭에서 다시 입장하세요."));
+  link.on("data",raw=>{
+   if(current!==link)return;
+   ready=true;
+   const d=raw as View & {error?:string;ack?:number};
+   if(d.error){retry(d.error);return}
+   if(d.ack!==undefined){box.replaceChildren(title("제출 완료"),line("정답 공개를 기다려 주세요."));return}
+   if(d.phase==="lobby"){box.replaceChildren(title(nick+" 님, 입장 완료"),line("교사가 시작하면 첫 문제가 나타납니다."));return}
+   if(d.phase==="ask"){
+    if(d.submitted){box.replaceChildren(title("이미 제출했어요."));return}
+    const time=h("b");
+    box.replaceChildren(line((d.index+1)+" / "+d.count),time,title(d.question));
+    const submit=(answer:string)=>{if(!answer.trim()||!link.open)return;link.send({index:d.index,answer});box.replaceChildren(title("제출 중…"))};
+    if(d.options.length)box.append(grid(d.options,i=>submit(String(i))));
+    else{const input=h("input",{attrs:{placeholder:"정답 입력",maxlength:"120"}});box.append(input,button("제출",()=>submit(input.value)))}
+    clock(time,d.left?Date.now()+d.left:0);return;
+   }
+   box.replaceChildren(title(d.phase==="final"?"🏆 최종 결과":d.gain?"정답! +"+d.gain+"점":d.submitted?"아쉬워요":"시간 종료"),
+    line(nick+" · "+d.rank+"위 · "+d.score+"점"));
+   if(d.phase==="reveal")box.append(line("정답  "+d.solution),line(d.note));
+   box.append(title("TOP 5"),...d.leaders.map(line));
+  });
+ };
+ function form(text:string){warn.textContent=text;box.replaceChildren(title("배틀 입장"),pin,name,button("참여하기",connect),warn,line("실명 대신 별명을 사용하세요. 교사가 진행하는 동안 이 탭을 열어 두세요."))}
+ peer.on("error",e=>form("방 코드와 네트워크를 확인하세요. ("+e.type+")"));
+ peer.on("disconnected",()=>{if(!peer.destroyed)peer.reconnect()});
+ form("");
+}
+

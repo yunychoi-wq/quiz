@@ -1,4 +1,4 @@
-import "./style.css";
+﻿import "./style.css";
 import { loadQuizFile, loadQuizList, parseQuizText, type QuizListEntry } from "./engine/loader";
 import type { ParsedQuiz } from "./engine/quiz-schema";
 import { initParticles, isMuted, setMuted, sfx } from "./fx";
@@ -118,7 +118,7 @@ async function home(initial?: ParsedQuiz, initialFile?: string) {
     }
     if (n > 0) startBtn.removeAttribute("disabled");
     else startBtn.setAttribute("disabled", "");
-    if (n > 0) status.append(studentLinkBox(parsed, file));
+    if (n > 0) status.append(h("button",{class:"big-btn live-host",text:"⚡ 실시간 배틀 방 열기",on:{click:()=>void import("./live").then(m=>m.host(app,parsed.quiz,settings.seconds))}}), h("p",{class:"muted",text:"아래 제한 시간이 적용돼요. 교사 탭을 열어 두세요. 결과는 종료 후 CSV로 저장하세요."}), studentLinkBox(parsed, file));
     sfx.click();
   }
 
@@ -169,6 +169,7 @@ async function home(initial?: ParsedQuiz, initialFile?: string) {
         h("div", { class: "logo-main", text: "QUIZ BATTLE" }),
         h("div", { class: "logo-sub", text: "모둠 대결 ⚔🏁 · 혼자 풀기 📱" }),
       ),
+      h("nav",{class:"live-links"},h("a",{class:"ghost-btn",text:"⚡ 배틀 참여",attrs:{href:"?room="}}),h("a",{class:"ghost-btn",text:"🏆 수업 순위표",attrs:{href:"./rank.html"}})),
       h("section", { class: "panel" },
         h("h2", { text: "1. 문제 고르기" }),
         quizList,
@@ -405,5 +406,7 @@ const play = params.get("play");
 // 시트 ID는 형식이 맞을 때만 쓴다(script.google.com 으로만 보낸다)
 const sheetParam = params.get("s");
 const sheetId = sheetParam && urlFromId(sheetParam) ? sheetParam : null;
-if (play) void studentEntry(play, params.get("mode") === "escape" ? "escape" : "solo", sheetId);
+if (params.has("room")) void import("./live").then(m=>m.join(app,params.get("room")||""));
+else if (play) void studentEntry(play, params.get("mode") === "escape" ? "escape" : "solo", sheetId);
 else void home();
+

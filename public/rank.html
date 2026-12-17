@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>수업 순위표 · 퀴즈 배틀</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top left,#532093,transparent 62%),#1a1038;color:white;font:17px/1.55 system-ui,sans-serif;min-height:100vh}main{width:min(930px,94%);margin:auto;padding:32px 0}a,small{color:#69f1cf;font-weight:bold}h1{font-size:clamp(30px,6vw,52px);margin:12px 0}section{background:#26194ee6;border:1px solid #ffffff26;padding:20px;border-radius:22px;margin:15px 0}button,select,textarea,.file{font:inherit;border-radius:12px;padding:12px;border:0;background:#493580;color:white;max-width:100%}button,.file{cursor:pointer;font-weight:700}button.primary{background:#ffd554;color:#251649}textarea{width:100%;background:#170f32}p{color:#dbd4f9}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:13px 5px;border-bottom:1px solid #ffffff21;overflow-wrap:anywhere}td:last-child{color:#ffd554;font-size:1.25em;font-weight:900}tr:first-child td{background:#ffffff0d}nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap}input{accent-color:#ffd554}#note{color:#80f4d5}select{width:100%}
+</style>
+<main>
+<a href="./" id="back">← 퀴즈 배틀</a>
+<h1>🏆 수업 순위표</h1>
+<section id="manual">
+<small>교사용 · 이 화면에서만 처리</small>
+<p>결과 시트에서 첫 줄의 열 제목을 포함해 복사한 뒤 아래에 붙여 넣으세요. 파일로 받은 CSV도 열 수 있어요.</p>
+<textarea id="raw" rows="3" aria-label="결과 표" placeholder="보낸 시각    퀴즈    방식    번호    이름    점수 …"></textarea>
+<nav><button class="primary" id="show">순위 보기</button><label class="file">CSV 열기<input type="file" id="file" accept=".csv,.tsv" hidden></label><button id="clear">비우기</button></nav>
+</section>
+<nav id="sync" hidden style="display:none"><button class="primary" id="refresh">새로고침</button><label><input id="auto" type="checkbox"> 15초마다 갱신</label></nav>
+<p role="status" id="note"></p>
+<section id="board" hidden>
+<select aria-label="퀴즈 및 방식" id="group"></select>
+<p>같은 퀴즈와 방식에서 번호별 최고 점수만 반영합니다. 번호가 없으면 별명으로 구분하며 동점은 공동 순위입니다.</p>
+<nav><label><input type="checkbox" id="names"> 이름·별명 표시</label><label><input type="checkbox" id="top"> 상위 10위만</label></nav>
+<table><thead><tr><th>순위</th><th>참가자</th><th>정답</th><th>점수</th></tr></thead><tbody id="rows"></tbody></table>
+</section></main>
+<script>
+const $=id=>document.getElementById(id);
+function split(text){
+ const sep=text.split(/\r?\n/)[0].includes("\t")?"\t":",";
+ let rows=[],row=[],cell="",q=false;
+ text=text.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n")+"\n";
+ for(let i=0;i<text.length;i++){
+  const c=text[i];
+  if(c==='"'){if(q&&text[i+1]==='"'){cell+=c;i++}else q=!q}
+  else if(!q&&(c===sep||c==="\n")){
+   row.push(cell.trim());cell="";
+   if(c==="\n"){if(row.some(Boolean))rows.push(row);row=[]}
+  }else cell+=c;
+ }
+ return rows;
+}
+let groups=new Map();
+function render(){
+ const scores=[...(groups.get($("group").value)?.values()||[])].sort((a,b)=>b.score-a.score);
+ $("rows").replaceChildren();
+ let rank=0;
+ scores.forEach((s,i)=>{
+  if(!i||s.score!==scores[i-1].score)rank=i+1;
+  if($("top").checked&&rank>10)return;
+  const tr=$("rows").insertRow();
+  for(const value of [(["","🥇","🥈","🥉"][rank]||"")+rank,$("names").checked&&s.name?s.name:"참가자 "+s.id,s.correct,s.score.toLocaleString("ko-KR")])tr.insertCell().textContent=value;
+ });
+}
+function load(data){
+ const prev=$("group").value;
+ groups.clear();$("board").hidden=true;$("rows").replaceChildren();$("group").replaceChildren();
+ const [head=[],...rows]=data;
+ const col=(...keys)=>head.findIndex(x=>keys.includes(x.trim()));
+ const score=col("점수","score"),name=col("이름","별명","닉네임"),no=col("번호","학번"),quiz=col("퀴즈","퀴즈명"),mode=col("방식","모드"),right=col("맞힌 수","정답 수"),total=col("문제 수");
+ if(score<0||(name<0&&no<0))return $("note").textContent="점수와 번호 또는 이름 열이 필요해요. 첫 줄부터 복사하세요.";
+ let skip=0;
+ for(const r of rows){
+  const raw=(r[score]||"").replace(/,/g,"").trim(),key=r[no]?"n"+r[no]:r[name]?"a"+r[name]:"";
+  if(!key||!raw||!Number.isFinite(+raw)){skip++;continue}
+  const label=[r[quiz]||"전체",r[mode]].filter(Boolean).join(" · ");
+  if(!groups.has(label))groups.set(label,new Map());
+  const g=groups.get(label),old=g.get(key);
+  if(!old||+raw>old.score)g.set(key,{name:r[name],score:+raw,id:old?.id||g.size+1,correct:r[right]?r[right]+(r[total]?"/"+r[total]:""):"–"});
+ }
+ for(const [label,g] of groups)$("group").add(new Option(label+" ("+g.size+"명)",label));
+ if(groups.has(prev))$("group").value=prev;
+ $("note").textContent=groups.size?new Date().toLocaleTimeString("ko-KR")+" 갱신 · "+groups.size+"개 경기 · 제외 "+skip+"행":"표시할 기록이 없어요.";
+ $("board").hidden=!groups.size;render();
+}
+for(const id of ["names","top","group"])$(id).onchange=render;
+$("show").onclick=()=>{load(split($("raw").value));$("raw").value=""};
+$("file").onchange=async e=>{const f=e.target.files[0];if(f)load(split(await f.text()));e.target.value=""};
+$("clear").onclick=()=>location.reload();
+if(window.google?.script?.run){
+ $("manual").hidden=$("back").hidden=true;$("sync").hidden=false;$("sync").style.display="flex";
+ let busy=false;
+ function sync(){
+  if(busy)return;busy=true;
+  google.script.run.withSuccessHandler(rows=>{busy=false;load(rows)}).withFailureHandler(()=>{busy=false;$("note").textContent="갱신 실패 · 결과 탭을 확인하세요."}).quizRankingRows();
+ }
+ $("refresh").onclick=sync;setInterval(()=>{if($("auto").checked)sync()},15000);sync();
+}
+</script></html>
