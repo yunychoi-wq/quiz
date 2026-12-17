@@ -12,6 +12,7 @@ import { startTeamRace } from "./modes/team-race";
 import { startTeamSurvival, type SurvivalSettings } from "./modes/team-survival";
 import { startMaker } from "./maker/maker";
 import { showQr } from "./qr-view";
+import { deployWatcher, openPublish } from "./publish/publish-ui";
 import { clear, h, stepper } from "./ui";
 
 const app = document.getElementById("app")!;
@@ -67,8 +68,14 @@ function muteButton() {
 }
 document.body.append(muteButton());
 
-/** initial: 문제 만들기 도우미에서 넘어온 문제(바로 골라 둔다) */
-async function home(initial?: ParsedQuiz) {
+/** 방금 [학생용으로 올리기]로 올린 파일 이름(사이트 반영을 지켜본다) */
+let justPublished: { name: string; text: string } | null = null;
+
+/**
+ * initial: 문제 만들기 도우미에서 넘어온 문제나 방금 올린 문제(바로 골라 둔다)
+ * initialFile: 그 문제가 public/quizzes에 있는 파일 이름(학생 링크용)
+ */
+async function home(initial?: ParsedQuiz, initialFile?: string) {
   clear(app);
   window.scrollTo(0, 0);
   const quizList = h("div", { class: "quiz-list" }, h("p", { class: "muted", text: "문제 목록을 불러오는 중…" }));
@@ -154,7 +161,7 @@ async function home(initial?: ParsedQuiz) {
     modePick.append(pickButtons[m]);
   }
   applyMode();
-  if (initial) queueMicrotask(() => select(initial, null, null));
+  if (initial) queueMicrotask(() => select(initial, null, initialFile ?? null));
 
   app.append(
     h("div", { class: "home" },
@@ -202,7 +209,11 @@ async function home(initial?: ParsedQuiz) {
     const list = await loadQuizList();
     clear(quizList);
     if (list.length === 0) quizList.append(h("p", { class: "muted", text: "public/quizzes/index.json에 문제가 없어요." }));
-    for (const entry of list) quizList.append(quizItem(entry, select));
+    for (const entry of list) {
+      const el = quizItem(entry, select);
+      if (initialFile && entry.file === initialFile && current === initial) el.classList.add("on");
+      quizList.append(el);
+    }
   } catch (e) {
     clear(quizList);
     quizList.append(h("p", { class: "muted", text: (e as Error).message }));
@@ -248,9 +259,18 @@ function studentLinkBox(parsed: ParsedQuiz, file: string | null) {
   box.append(head);
   apply();
   if (!file) {
+    // 내 문제 파일·문제 만들기 도우미에서 온 퀴즈: 올려야 학생 태블릿이 받아 갈 수 있다
+    const publish = h("button", { class: "big-btn sl-qr", text: "☁ 학생용으로 올리기 → 링크·QR 만들기" });
+    publish.addEventListener("click", () =>
+      openPublish(parsed, (name, text) => {
+        justPublished = { name, text };
+        void home({ quiz: parsed.quiz, issues: [] }, name);
+      }),
+    );
     box.append(
-      h("p", { class: "muted small", text: "직접 연 파일은 학생 링크를 만들 수 없어요. public/quizzes에 넣고 index.json에 적으면 링크가 생겨요." }),
-      preview,
+      h("p", { class: "muted small", text: "이 퀴즈는 아직 이 컴퓨터에만 있어요. 올리면 학생이 각자 태블릿에서 링크·QR로 열 수 있어요." }),
+      publish,
+      h("div", { class: "link-row" }, preview),
     );
     return box;
   }
@@ -282,11 +302,9 @@ function studentLinkBox(parsed: ParsedQuiz, file: string | null) {
       qr.classList.remove("busy");
     }
   });
-  box.append(
-    h("div", { class: "link-row" }, input, copy, preview),
-    qr,
-    sheetStatusRow(apply),
-  );
+  box.append(h("div", { class: "link-row" }, input, copy, preview), qr);
+  if (file === justPublished?.name) box.append(deployWatcher(file, justPublished.text, () => (justPublished = null)));
+  box.append(sheetStatusRow(apply));
   return box;
 }
 
@@ -328,7 +346,7 @@ async function studentEntry(file: string, smode: StudentMode, sheetId: string | 
   if (sheetId) void flushPending(); // 지난번에 못 보낸 결과가 있으면 먼저 보낸다
   try {
     const list = await loadQuizList();
-    if (!list.some((e) => e.file === file)) throw new Error("없는 퀴즈예요. 선생님께 링크를 다시 받아 주세요.");
+    if (!list.some((e) => e.file === file)) throw new Error("이 퀴즈를 아직 찾지 못했어요. 선생님이 방금 올렸다면 1~2분 뒤 [다시 열기]를 눌러 주세요.");
     const parsed = await loadQuizFile(file);
     if (parsed.quiz.questions.length === 0) throw new Error("이 퀴즈에는 풀 수 있는 문제가 없어요.");
     clear(wrap);
@@ -363,7 +381,10 @@ async function studentEntry(file: string, smode: StudentMode, sheetId: string | 
     );
   } catch (e) {
     clear(wrap);
-    wrap.append(h("p", { text: (e as Error).message }));
+    wrap.append(
+      h("p", { text: (e as Error).message }),
+      h("button", { class: "big-btn", text: "↻ 다시 열기", on: { click: () => location.reload() } }),
+    );
   }
 }
 

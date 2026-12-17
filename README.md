@@ -50,6 +50,7 @@ src/modes/                 게임 모드 하나 = 파일 하나
 src/fx/                    폭죽·흔들림·효과음
 src/maker/                 문제 만들기 도우미
 src/results/               결과를 구글 시트로 보내기
+src/publish/               학생용으로 올리기(GitHub API·개발 서버 저장)
 src/qr-view.ts             QR 크게 보기
 src/main.ts                시작 화면과 학생 링크 화면
 apps-script/Code.gs        결과 받는 구글 Apps Script
@@ -94,8 +95,13 @@ short,수증기가 물방울로 바뀌는 현상은?,,,,,응결|응결 현상,�
    처음 한 번은 Actions 탭에서 [Re-run]이 필요할 수 있다.
 5. 그 뒤로는 `main`에 올릴 때마다 배포 작업이 끝나면 자동 반영된다.
 
-**퀴즈만 추가할 때**는 git 없이도 된다: GitHub 저장소에서 `public/quizzes` 폴더 → [Add file] → [Upload files]로 파일을 올리고,
-`index.json`을 연필 버튼으로 고쳐 한 줄을 더한 뒤 [Commit changes].
+**퀴즈 추가하기** (둘 중 하나):
+
+- **앱에서 바로**(추천): 배포된 사이트 시작 화면에서 [📂 내 문제 파일 열기]나 ✍️ 문제 만들기 도우미로 퀴즈를 연 뒤 [☁ 학생용으로 올리기].
+  기본 설정에서는 새 탭을 열 때마다 GitHub 토큰이 필요하다: GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token
+  → Repository access: **Only select repositories**(이 저장소) → Permissions: **Contents: Read and write** → 기한 1년 이하.
+  올리면 1~2분 뒤 학생 링크·QR로 열린다(화면이 반영될 때까지 알려 준다).
+- **GitHub 웹에서**: `public/quizzes` 폴더 → [Add file] → [Upload files]로 파일을 올리고, `index.json`을 연필 버튼으로 고쳐 한 줄을 더한 뒤 [Commit changes].
 
 **결과 모으기**: 사이트 주소가 바뀌면 선생님 브라우저의 연결 정보도 새로 해야 한다. 배포된 사이트의 시작 화면에서 [구글 시트 연결]을 다시 한다.
 교사용 구글 시트에 `apps-script/Code.gs`를 붙이고 웹 앱으로 배포(실행: 나, 액세스: 모든 사용자)한 주소를 넣는다.

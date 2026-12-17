@@ -397,6 +397,18 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
   .es-result .so-final { font-size: min(12vh, 90px); }
 }
 
+/* ---------- 학생용으로 올리기 ---------- */
+.pub-label { font-weight: 800; font-size: 14px; margin-top: 8px; display: block; }
+.pub-dialog .link-input { margin: 4px 0 8px; }
+.pub-name-row { display: flex; align-items: center; gap: 6px; }
+.pub-name-row .link-input { margin: 0; }
+.pub-name-row span { font-weight: 800; color: var(--muted); }
+.pub-note { font-size: 14px; color: #cfe9ff; background: rgba(61,194,255,0.12); border-radius: 10px; padding: 8px 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; word-break: keep-all; }
+.pub-watch { font-weight: 800; font-size: 15px; border-radius: 12px; padding: 10px 12px; word-break: keep-all; }
+.pub-watch.busy { background: rgba(61,194,255,0.15); animation: pulse 1.2s infinite; }
+.pub-watch.ready { background: rgba(61,255,181,0.15); color: var(--mint); }
+.pub-watch.late { background: rgba(255,176,46,0.15); color: #ffd9a8; }
+
 /* ---------- QR 크게 보기 ---------- */
 .sl-qr { font-size: 19px; padding: 12px 18px; }
 .qr-dialog {
