@@ -4,6 +4,7 @@ import { sfx } from "./fx";
 import { h } from "./ui";
 
 export interface QrInfo {
+  attendance?: HTMLElement;
   url: string;
   title: string; // 퀴즈 제목
   badge: string; // 예: "📱 혼자 풀기"
@@ -39,10 +40,11 @@ export async function showQr(info: QrInfo) {
     h("div", { class: "qr-side" },
       h("div", { class: "qr-badge", text: info.badge }),
       h("h2", { class: "qr-title", text: info.title }),
+      info.attendance,
       h("ol", { class: "qr-steps" },
         h("li", { text: "태블릿·휴대폰 카메라로 QR을 비춰요" }),
         h("li", { text: "뜨는 주소를 눌러 들어가요" }),
-        h("li", { text: info.collecting ? "번호와 이름을 쓰고 시작!" : "▶ 시작하기를 눌러요" }),
+        h("li", { text: info.attendance ? "별명을 쓰고 참여하기를 눌러요" : info.collecting ? "번호와 별명을 쓰고 시작!" : "▶ 시작하기를 눌러요" }),
       ),
       local ? h("div", { class: "qr-local", text: "⚠ 지금 주소는 이 컴퓨터에서만 열려요. 학생 기기에서 쓰려면 먼저 인터넷에 올려야 해요." }) : null,
       h("div", { class: "qr-url", text: info.url }),

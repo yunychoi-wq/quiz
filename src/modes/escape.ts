@@ -136,6 +136,7 @@ export function startEscape(root: HTMLElement, quiz: Quiz, opts: { onExit?: () =
     locked = false;
     const q = rooms[ri].questions[qi];
     clear(panel);
+    window.scrollTo(0, 0);
     const card = h("div", { class: "es-card enter" },
       h("div", { class: "es-qno", text: `🔐 자물쇠 ${qi + 1}번째 칸` }),
       h("div", { class: "es-q", text: q.question }),
@@ -234,6 +235,7 @@ export function startEscape(root: HTMLElement, quiz: Quiz, opts: { onExit?: () =
   async function openDoor() {
     const room = rooms[ri];
     clear(panel);
+    window.scrollTo(0, 0);
     // 번호 다이얼이 돌아가다 맞춰지는 연출
     const dial = h("div", { class: "es-dial" });
     const reels = room.code.map(() => h("div", { class: "es-reel", text: "0" }));
@@ -282,6 +284,7 @@ export function startEscape(root: HTMLElement, quiz: Quiz, opts: { onExit?: () =
     const rate = overtime ? 0 : timeLeft / Math.max(MIN_SECONDS, total * SECONDS_PER_QUESTION);
     const stars = overtime ? 1 : mistakes === 0 ? 3 : mistakes <= Math.ceil(total / 4) || rate > 0.4 ? 2 : 1;
     clear(panel);
+    window.scrollTo(0, 0);
     clear(scene);
     scene.classList.add("outside");
     scene.append(h("div", { class: "es-sun", text: "🌅" }), h("div", { class: "es-free", text: "탈출 성공!" }));
@@ -334,6 +337,7 @@ export function startEscape(root: HTMLElement, quiz: Quiz, opts: { onExit?: () =
   renderClock();
   renderScene();
   clear(panel);
+    window.scrollTo(0, 0);
   const startBtn = h("button", { class: "big-btn start", text: "🔦 방에 들어가기" });
   panel.append(
     h("div", { class: "es-intro" },

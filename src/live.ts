@@ -44,14 +44,25 @@ export function host(app:HTMLElement,quiz:Quiz,seconds:number){
  let phase:Phase="lobby",index=-1,end=0,timer=0;
  const players=new Map<string,Player>();
  const all=()=>[...players.values()].sort((a,b)=>b.score-a.score);
- const connected=()=>all().filter(p=>p.link.open);
+ const seen=new WeakMap<DataConnection,number>();
+ const connected=()=>all().filter(p=>p.link.open&&Date.now()-(seen.get(p.link)??0)<30000);
+ const attendance=h("strong",{attrs:{"aria-live":"polite"}});
  const info=line("방을 여는 중…"),room=line(""),network=line("");
  box.before(network);
  box.replaceChildren(info);
+ const opening=window.setTimeout(()=>{
+  if(index<0 && !peer.open && info.isConnected){
+   info.textContent="방 연결이 지연되고 있어요. 인터넷 연결을 확인해 주세요.";
+   const retry=button("방 열기 다시 시도",()=>{peer.destroy();host(app,quiz,seconds)});
+   box.append(retry);
+  }
+ },15000);
  const refresh=()=>{
   const online=connected();
   info.textContent="접속 "+online.length+"명"+(phase==="ask"?" · 제출 "+all().filter(p=>p.answer!==undefined).length+"명":"");
   room.textContent=online.map(p=>p.name).join("   ·   ");
+  attendance.textContent=info.textContent;
+  if(online.length && peer.open && network.textContent?.includes("연결"))network.textContent=""; if(players.size>online.length) info.append(" · 연결 확인 중 "+(players.size-online.length)+"명");
  };
  function send(p:Player,rank:number,leaders:string[]){
   const q=quiz.questions[index];
@@ -97,18 +108,22 @@ export function host(app:HTMLElement,quiz:Quiz,seconds:number){
   box.replaceChildren(title("🏆 최종 순위"),save,...list.map(p=>line((list.findIndex(x=>x.score===p.score)+1)+"위   "+p.name+" · "+p.score+"점   ("+p.hits+"개 정답)")));
  }
  peer.on("open",()=>{
-  if(index>=0)return;
+  clearTimeout(opening);network.textContent=""; if(index>=0)return;
   box.replaceChildren(title(quiz.title),line("참여 코드"),h("strong",{class:"live-code",text:code}),
    line("정답 500점 + 남은 시간에 따라 최대 500점 · "+(seconds?seconds+"초":"시간 제한 없음")),
-   button("참여 QR",()=>void showQr({url,title:quiz.title,badge:"실시간 배틀",tone:"solo",collecting:false})),
+   button("참여 QR",()=>void showQr({url,title:quiz.title,badge:"실시간 배틀 "+code,tone:"solo",collecting:false,attendance})),
    button("링크 복사",()=>void navigator.clipboard.writeText(url).then(()=>network.textContent="링크를 복사했어요.").catch(()=>prompt("참여 링크",url))),
    info,room,button("첫 문제 시작",ask));refresh();
  });
- peer.on("error",e=>{network.textContent="연결 오류 ("+e.type+") · 학교망에서 WebRTC가 허용되는지 확인하세요. 방을 열 수 없으면 새로고침하세요."});
+ peer.on("error",e=>{if(phase==="final")return;if(players.size){network.textContent="입장 서버 연결을 확인하세요. 기존 참가자는 아래 접속 인원으로 확인할 수 있어요.";return}network.textContent="연결 오류 ("+e.type+") · 학교망에서 WebRTC가 허용되는지 확인하세요. 방을 열 수 없으면 새로고침하세요."});
  peer.on("disconnected",()=>{if(!peer.destroyed)peer.reconnect()});
+ const check=()=>{for(const p of players.values())if(p.link.open)p.link.send({ping:true});refresh()};
+ const pulse=window.setInterval(check,5000);peer.on("close",()=>clearInterval(pulse));
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden)check()});
  peer.on("connection",link=>{
   let player:Player|undefined;
-  link.on("open",()=>{
+  const register=()=>{
+   if(player||!link.open)return;
    const {key,name}=link.metadata||{};
    if(typeof key!=="string"||!/^[a-f0-9]{32}$/.test(key)||typeof name!=="string"||!name.trim()||name.length>14){link.close();return}
    const prev=players.get(key);
@@ -117,10 +132,18 @@ export function host(app:HTMLElement,quiz:Quiz,seconds:number){
    }
    if(prev){const old=prev.link;prev.link=link;old.close()}
    player=prev||{name,link,score:0,hits:0,gain:0};
-   players.set(key,player);refresh();broadcast(player);
-  });
+   seen.set(link,Date.now());players.set(key,player);refresh();broadcast(player);
+  };
+  link.on("open",register);
+  if(link.open)register();
   link.on("data",raw=>{
-   const p=player,d=raw as {index:number;answer:string};
+   const p=player,d=raw as {index:number;answer:string;pong?:boolean};
+   if(p?.link===link){
+    const stale=Date.now()-(seen.get(link)??0)>=30000;
+    seen.set(link,Date.now());
+    if(stale)refresh();
+    if(d?.pong)return;
+   }
    if(!p||p.link!==link||phase!=="ask"||p.answer!==undefined||d?.index!==index||typeof d.answer!=="string"||!d.answer.trim()||d.answer.length>120)return;
    if(end&&Date.now()>=end){reveal();return}
    const q=quiz.questions[index];
@@ -129,7 +152,7 @@ export function host(app:HTMLElement,quiz:Quiz,seconds:number){
    if(ok){p.hits++;p.gain=500+(end?Math.round(500*(end-Date.now())/(seconds*1000)):0);p.score+=p.gain}
    refresh();link.send({ack:index});
   });
-  link.on("close",refresh);link.on("error",refresh);
+  link.on("close",()=>{seen.delete(link);refresh()});link.on("error",refresh);
  });
 }
 export function join(app:HTMLElement,code:string){
@@ -138,16 +161,26 @@ export function join(app:HTMLElement,code:string){
  const warn=line("");
  const peer=new Peer();
  let current:DataConnection|undefined,queued=false; peer.on("open",()=>{if(queued){queued=false;connect()}});
+ let lastSeen=0,attempts=0,again=0,finished=false;
  const connect=()=>{
+  clearTimeout(again);
   const value=pin.value.trim(),nick=name.value.trim();
   if(!/^\d{6}$/.test(value)||!nick){warn.textContent="참여 코드와 별명을 입력하세요.";return}
   if(!peer.open){queued=true;warn.textContent="연결 준비 중이에요. 잠시 기다리세요.";return}
   const id="live-"+value;
   const key=sessionStorage.getItem(id)||Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,"0")).join("");
   sessionStorage.setItem(id,key);
-  current?.close();warn.textContent="교사와 연결 중…";
+  const old=current;current=undefined;old?.close();warn.textContent="교사와 연결 중…";
   const link=current=peer.connect(roomId(value),{reliable:true,metadata:{key,name:nick}});
-  const retry=(text:string)=>{if(current===link){current=undefined;link.close();form(text)}};
+  lastSeen=Date.now();
+  const retry=(text:string,auto=true)=>{
+   if(current!==link||finished)return;
+   current=undefined;link.close();
+   if(auto&&attempts++<3){
+    box.replaceChildren(title("다시 연결하는 중…"),line("같은 별명과 점수로 복귀합니다."));
+    again=window.setTimeout(connect,1000*attempts);
+   }else form(text);
+  };
   let ready=false;
   setTimeout(()=>{if(!ready)retry("연결 시간 초과 · 코드를 확인하고 다시 시도하세요.")},16000);
   link.on("error",()=>retry("연결 오류 · 다시 입장하세요."));
@@ -155,8 +188,13 @@ export function join(app:HTMLElement,code:string){
   link.on("data",raw=>{
    if(current!==link)return;
    ready=true;
-   const d=raw as View & {error?:string;ack?:number};
-   if(d.error){retry(d.error);return}
+   lastSeen=Date.now();
+   const d=raw as View & {error?:string;ack?:number;ping?:boolean};
+   if(d.ping){if(link.open)link.send({pong:true});return}
+   if(d.error){retry(d.error,false);return}
+   attempts=0;
+   finished=d.phase==="final";
+   window.scrollTo(0,0);
    if(d.ack!==undefined){box.replaceChildren(title("제출 완료"),line("정답 공개를 기다려 주세요."));return}
    if(d.phase==="lobby"){box.replaceChildren(title(nick+" 님, 입장 완료"),line("교사가 시작하면 첫 문제가 나타납니다."));return}
    if(d.phase==="ask"){
@@ -175,8 +213,23 @@ export function join(app:HTMLElement,code:string){
   });
  };
  function form(text:string){warn.textContent=text;box.replaceChildren(title("배틀 입장"),pin,name,button("참여하기",connect),warn,line("실명 대신 별명을 사용하세요. 교사가 진행하는 동안 이 탭을 열어 두세요."))}
- peer.on("error",e=>form("방 코드와 네트워크를 확인하세요. ("+e.type+")"));
+ window.setInterval(()=>{
+  if(!finished&&current&&Date.now()-lastSeen>22000){
+   if(current.open)current.close();
+   else if(!document.hidden)connect();
+  }
+ },3000);
+ document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden&&current?.open&&!finished)current.send({pong:true});
+ });
+ peer.on("error",e=>{
+  if(finished||current?.open)return;
+  const old=current;current=undefined;old?.close();clearTimeout(again);
+  form("방 코드와 네트워크를 확인하세요. ("+e.type+")");
+ });
  peer.on("disconnected",()=>{if(!peer.destroyed)peer.reconnect()});
  form("");
 }
+
+
 

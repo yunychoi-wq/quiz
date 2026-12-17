@@ -102,6 +102,7 @@ export function startSolo(
     const q = questions[qi];
     progEl.textContent = `${qi + 1} / ${questions.length}`;
     clear(stage);
+    window.scrollTo(0, 0);
     const card = h("div", { class: "so-card enter" }, h("div", { class: "so-q", text: q.question }));
     stage.append(card);
 
@@ -243,6 +244,7 @@ export function startSolo(
     const gem = rollGem();
     timeBar.style.visibility = "hidden";
     clear(stage);
+    window.scrollTo(0, 0);
     const box = h("button", { class: "so-box", attrs: { "aria-label": "보물 상자 열기" }, text: "🎁" });
     const wrap = h("div", { class: "so-boxwrap" }, h("div", { class: "so-boxtitle", text: `${combo}연속 정답! 보물 상자를 눌러 열어요` }), box);
     stage.append(wrap);
@@ -291,6 +293,7 @@ export function startSolo(
     const rate = correct / questions.length;
     const stars = rate >= 0.9 ? 3 : rate >= 0.7 ? 2 : rate >= 0.4 ? 1 : 0;
     clear(stage);
+    window.scrollTo(0, 0);
     const starRow = h("div", { class: "so-stars" });
     for (let i = 0; i < 3; i++) starRow.append(h("span", { class: "so-star", text: "★" }));
     const finalScore = h("div", { class: "so-final", text: "0" });

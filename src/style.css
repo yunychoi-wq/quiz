@@ -824,3 +824,27 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
   *, *::before { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
 }
 .live-links{grid-column:1/-1;display:flex;gap:12px;justify-content:center;flex-wrap:wrap}.live-links a{text-decoration:none;text-align:center}.live-host{width:100%;font-size:21px;margin:12px 0}
+
+/* Keep long questions and feedback reachable after tablet rotation. */
+.solo:not(dialog),.escape:not(dialog) { height:auto;min-height:100vh;min-height:100dvh;overflow:visible; }
+.solo:not(dialog) .so-stage { flex:1 0 auto;min-height:min-content; }
+.escape:not(dialog) .es-panel,.escape:not(dialog) .es-scene { min-height:min-content;min-width:0; }
+.so-card,.es-card,.so-stage,.so-bar,.so-short,.so-input,.so-title,.so-choices,.so-choices .choice,.so-choices .choice span,.student-start>* { min-width:0;max-width:100%; }
+.so-choices .choice,.es-card,.so-card,.so-explain,.so-explain>* { overflow-wrap:anywhere;white-space:normal; }
+.so-choices .choice { height:auto; }
+.so-choices .choice.right { transform:none; }
+.so-bar,.es-hud { padding-right:58px;flex-wrap:wrap; }
+.so-time { flex-shrink:0; }
+.so-input { width:100%; }
+.so-short button { flex-shrink:0; }
+.so-oxbtn { min-width:0; }
+.live-grid>* { min-width:0;white-space:normal;overflow-wrap:anywhere; }
+.live-wrap h2,.live-wrap p { overflow-wrap:anywhere; }
+@media(max-width:600px) {
+ .so-short { flex-direction:column; }
+ .so-choices .choice { padding:12px;gap:10px; }
+ .so-choices .choice b { width:38px;height:38px; }
+ .so-oxbtn { font-size:clamp(48px,18vw,100px); }
+ .es-hud { padding-right:50px; }
+}
+.student-start .big-btn.start:not(:disabled) { animation:none; }
