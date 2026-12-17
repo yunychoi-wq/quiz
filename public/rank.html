@@ -7,6 +7,11 @@
 <main>
 <a href="./" id="back">← 퀴즈 배틀</a>
 <h1>🏆 수업 순위표</h1>
+<section id="connect" hidden>
+<small>교사용 · Google Sheets</small>
+<p>결과 탭 주소를 입력하세요. 링크를 아는 사람이 볼 수 있는 시트만 연결됩니다. 학생 정보가 포함된 주소를 공유하지 마세요.</p>
+<form id="sheetForm"><nav><input type="url" autocomplete="off" required id="source" placeholder="https://docs.google.com/spreadsheets/…" aria-label="구글 시트 주소" style="flex:1;min-width:180px;border:0;border-radius:12px;padding:15px;font:inherit"><button class="primary">시트 연결</button></nav></form>
+</section>
 <section id="manual">
 <small>교사용 · 이 화면에서만 처리</small>
 <p>결과 시트에서 첫 줄의 열 제목을 포함해 복사한 뒤 아래에 붙여 넣으세요. 파일로 받은 CSV도 열 수 있어요.</p>
@@ -67,6 +72,7 @@ function load(data){
  }
  for(const [label,g] of groups)$("group").add(new Option(label+" ("+g.size+"명)",label));
  if(groups.has(prev))$("group").value=prev;
+ else if(groups.size)$("group").selectedIndex=groups.size-1;
  $("note").textContent=groups.size?new Date().toLocaleTimeString("ko-KR")+" 갱신 · "+groups.size+"개 경기 · 제외 "+skip+"행":"표시할 기록이 없어요.";
  $("board").hidden=!groups.size;render();
 }
@@ -82,5 +88,45 @@ if(window.google?.script?.run){
   google.script.run.withSuccessHandler(rows=>{busy=false;load(rows)}).withFailureHandler(()=>{busy=false;$("note").textContent="갱신 실패 · 결과 탭을 확인하세요."}).quizRankingRows();
  }
  $("refresh").onclick=sync;setInterval(()=>{if($("auto").checked)sync()},15000);sync();
+}else{
+ const key="qb-rank-source";
+ const args=new URLSearchParams(location.hash.slice(1));
+ const valid=(id,gid)=>/^[A-Za-z0-9_-]{20,120}$/.test(id||"")&&/^\d{1,12}$/.test(gid||"");
+ let id=args.get("sheet"),gid=args.get("gid");
+ if(!id){try{[id,gid]=JSON.parse(sessionStorage.getItem(key)||"[]")}catch{}}
+ $("sheetForm").onsubmit=e=>{
+  e.preventDefault();
+  const u=new URL($("source").value);
+  const sid=u.pathname.match(/^\/spreadsheets\/d\/([\w-]+)/)?.[1];
+  const tab=new URLSearchParams(u.hash.slice(1)).get("gid")||u.searchParams.get("gid")||"0";
+  if(u.hostname!=="docs.google.com"||!valid(sid,tab))return $("note").textContent="구글 시트의 결과 탭 주소를 확인해 주세요.";
+  location.hash="sheet="+sid+"&gid="+tab;location.reload();
+ };
+ if(!valid(id,gid))$("connect").hidden=false;
+ else{
+  try{sessionStorage.setItem(key,JSON.stringify([id,gid]));history.replaceState(null,"",location.pathname+location.search)}catch{}
+  $("manual").hidden=true;$("sync").hidden=false;$("sync").style.display="flex";
+  const off=document.createElement("button");off.textContent="연결 해제";
+  off.onclick=()=>{try{sessionStorage.removeItem(key)}catch{}location.replace(location.pathname+"?reset="+Date.now())};
+  $("sync").append(off);$("auto").checked=true;
+  let busy=false;
+  async function update(){
+   if(busy)return;
+   busy=true;$("refresh").disabled=true;
+   const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),12000);
+   try{
+    const url=new URL("https://docs.google.com/spreadsheets/d/"+id+"/gviz/tq");
+    url.search=new URLSearchParams({gid,range:"A:H",headers:"1",tqx:"out:csv",tq:"select A,B,C,D,E,F,G,H where F is not null",t:String(Date.now())});
+    const res=await fetch(url,{credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal:abort.signal});
+    if(!res.ok||!res.headers.get("content-type")?.includes("csv"))throw Error();
+    load(split(await res.text()));
+   }catch{
+    $("note").textContent="갱신 실패 · 시트 공유 설정과 인터넷 연결을 확인하세요. 이전 순위는 최신 기록이 아닐 수 있습니다.";
+   }finally{clearTimeout(timer);busy=false;$("refresh").disabled=false}
+  }
+  $("note").textContent="결과 시트를 읽고 있어요…";$("refresh").onclick=update;
+  setInterval(()=>{if($("auto").checked&&!document.hidden)update()},15000);
+  update();
+ }
 }
 </script></html>
