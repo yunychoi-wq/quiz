@@ -1,4 +1,4 @@
-﻿import { createServer } from "vite";
+import { createServer } from "vite";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 const server = await createServer({configFile:false,optimizeDeps:{noDiscovery:true,include:[]},server:{middlewareMode:true,hmr:false,watch:null},appType:"custom"});
@@ -41,8 +41,32 @@ try {
     assert.deepEqual(parseQuizText(csv,"교실.csv").issues,[]);
     assert.deepEqual(JSON.parse(saved("index.json")),[{file:"교실.csv",title:"복습"}]);
     console.log("Mock GitHub publish, duplicate, overwrite and CSV roundtrip passed");
+    const {removeQuiz,removable}=await server.ssrLoadModule("/src/publish/github.ts");
+    assert.equal(removable("sample-water-cycle.csv"),false);
+    assert.equal(removable("../test.csv"),false);
+    assert.equal(removable("index.json"),false);
+    const readMock=globalThis.fetch;
+    const writes=[];
+    globalThis.fetch=async(url,opts)=>{
+      if(url.endsWith("/commits/main"))return Response.json({sha:"head",commit:{tree:{sha:"base"}}});
+      if(url.includes("/contents/"))return readMock(url,opts);
+      writes.push([opts.method,JSON.parse(opts.body)]);
+      return Response.json({sha:writes.length===1?"tree":"commit"});
+    };
+    await assert.rejects(removeQuiz(config,"교실.csv","복습",csv+"modified"));
+    await assert.rejects(removeQuiz(config,"교실.csv","제목 변경",csv));
+    assert.equal(writes.length,0);
+    await removeQuiz(config,"교실.csv","복습",csv);
+    assert.deepEqual(writes.map(w=>w[0]),["POST","POST","PATCH"]);
+    assert.equal(writes[0][1].tree[0].sha,null);
+    assert.equal(writes[0][1].tree[0].path,"public/quizzes/교실.csv");
+    assert.deepEqual(JSON.parse(writes[0][1].tree[1].content),[]);
+    assert.deepEqual(writes[1][1].parents,["head"]);
+    assert.deepEqual(writes[2][1],{sha:"commit",force:false});
+    console.log("Mock deletion and conflict checks passed");
   } finally { globalThis.fetch=original; }
 } finally { await server.close(); }
 
 
 await import("./scripts/gas-sim.mjs");
+

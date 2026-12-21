@@ -14,6 +14,8 @@ import { startMaker } from "./maker/maker";
 import { showQr } from "./qr-view";
 import { deployWatcher, openPublish } from "./publish/publish-ui";
 import { clear, h, stepper } from "./ui";
+import { manageQuiz } from "./publish/manage";
+import { removable } from "./publish/github";
 
 const app = document.getElementById("app")!;
 initParticles(document.getElementById("fx") as HTMLCanvasElement);
@@ -80,6 +82,14 @@ async function home(initial?: ParsedQuiz, initialFile?: string) {
   window.scrollTo(0, 0);
   const quizList = h("div", { class: "quiz-list" }, h("p", { class: "muted", text: "문제 목록을 불러오는 중…" }));
   const status = h("div", { class: "quiz-status" });
+  const manage = h("button",{class:"ghost-btn quiz-manage",text:"문제 관리",attrs:{"aria-pressed":"false"}});
+  const notice = h("div",{class:"manage-notice",attrs:{role:"status"}});
+  manage.onclick = () => {
+    const active=quizList.classList.toggle("managing");
+    manage.textContent=active?"관리 끝내기":"문제 관리";
+    manage.setAttribute("aria-pressed",String(active));
+    notice.textContent=active?"직접 올린 퀴즈만 삭제할 수 있어요. 기본 예제는 유지됩니다.":"";
+  };
   const startBtn = h("button", { class: "big-btn start", text: "⚔ 게임 시작", attrs: { disabled: "" } });
 
   const fileInput = h("input", { attrs: { type: "file", accept: ".json,.csv", id: "file" } });
@@ -171,7 +181,8 @@ async function home(initial?: ParsedQuiz, initialFile?: string) {
       ),
       h("nav",{class:"live-links"},h("a",{class:"ghost-btn",text:"⚡ 배틀 참여",attrs:{href:"?room="}}),h("a",{class:"ghost-btn",text:"🏆 수업 순위표",attrs:{href:"./rank.html"}})),
       h("section", { class: "panel" },
-        h("h2", { text: "1. 문제 고르기" }),
+        h("div",{class:"quiz-heading"},h("h2", { text: "1. 문제 고르기" }), manage),
+        notice,
         quizList,
         dropZone,
         fileInput,
@@ -213,7 +224,22 @@ async function home(initial?: ParsedQuiz, initialFile?: string) {
     for (const entry of list) {
       const el = quizItem(entry, select);
       if (initialFile && entry.file === initialFile && current === initial) el.classList.add("on");
-      quizList.append(el);
+      const row=h("div",{class:"quiz-row"},el);
+      if(removable(entry.file)){
+        const remove=h("button",{class:"quiz-remove",text:"삭제",attrs:{"aria-label":entry.title+" 삭제"}});
+        remove.onclick=()=>manageQuiz(entry,()=>{
+          if(el.classList.contains("on")){
+            current=null;
+            clear(status);
+            startBtn.disabled=true;
+          }
+          if(justPublished?.name===entry.file)justPublished=null;
+          row.remove();
+          notice.textContent="‘"+entry.title+"’ 삭제 완료 · 사이트에는 배포가 끝나면 반영됩니다.";
+        });
+        row.append(remove);
+      }
+      quizList.append(row);
     }
   } catch (e) {
     clear(quizList);
@@ -393,7 +419,8 @@ function quizItem(entry: QuizListEntry, select: (p: ParsedQuiz, el: HTMLElement,
   const el = h("button", { class: "quiz-item", text: entry.title });
   el.addEventListener("click", async () => {
     try {
-      select(await loadQuizFile(entry.file), el, entry.file);
+      const parsed=await loadQuizFile(entry.file);
+      if(el.isConnected)select(parsed, el, entry.file);
     } catch (e) {
       alert((e as Error).message);
     }

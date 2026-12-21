@@ -873,3 +873,20 @@ body:has(.solo) .mute-btn { top: 12px; bottom: auto; width: 44px; height: 44px; 
  .es-hud { padding-right:50px; }
 }
 .student-start .big-btn.start:not(:disabled) { animation:none; }
+.quiz-heading,.quiz-row{display:flex;align-items:center;gap:10px}
+.quiz-heading{justify-content:space-between;flex-wrap:wrap}
+.quiz-heading h2{margin:0}
+.quiz-manage{font-size:15px;font-weight:700}
+.quiz-manage[aria-pressed=true]{background:#e1d1ff;color:#281049}
+.quiz-row .quiz-item{flex:1;min-width:0;overflow-wrap:anywhere}
+.quiz-remove{display:none;flex:none;min-height:46px;padding:0 16px;border-radius:12px;border:1px solid #ff92ae;background:#531730;color:#ffdce6;font-weight:800}
+.managing .quiz-remove{display:block}
+.quiz-remove:hover,.danger-action{background:#b91449;color:white}
+.manage-notice{font-size:15px;color:#b1ffe4;overflow-wrap:anywhere}
+.manage-notice:empty{display:none}
+.remove-dialog{max-width:510px;line-height:1.6;overflow-wrap:anywhere}
+.delete-target{display:grid;gap:4px;padding:14px 16px;background:#160b30;border-radius:14px;margin-top:16px}
+.delete-target strong{font-size:21px}
+.delete-target code,.remove-dialog small{color:#d1c1ef}
+.remove-dialog .sheet-actions{justify-content:flex-end}
+.danger-action{min-height:48px;border:0;border-radius:12px;padding:10px 18px;font-weight:800}

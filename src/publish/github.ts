@@ -162,3 +162,43 @@ export async function publishToGitHub(cfg: GhConfig, name: string, text: string,
   }
   throw new GhError("목록(index.json)을 바꾸지 못했어요. 잠시 뒤 다시 해 주세요.");
 }
+
+export function removable(file: string) {
+  return /^[\w가-힣-]{1,60}\.csv$/i.test(file) && file !== "sample-water-cycle.csv";
+}
+
+// 같은 커밋에서 읽은 목록과 파일만 변경한다. main이 먼저 변경되면 강제 갱신하지 않는다.
+export async function removeQuiz(cfg: GhConfig, file: string, title: string, displayed: string) {
+  if (!removable(file) || cfg.branch !== "main") throw new GhError("직접 올린 CSV 퀴즈만 삭제할 수 있어요.");
+  async function request(path: string, body?: object, method = "POST") {
+    const res = await gh(cfg, path, body ? { method, body: JSON.stringify(body) } : {});
+    if (!res.ok) throw new GhError(
+      [409,422].includes(res.status) ? "저장소가 변경됐거나 수정이 제한돼요. 새로고침 후 다시 확인하세요."
+      : "GitHub 요청 실패 (" + res.status + "). 저장소와 토큰 권한을 확인하세요.");
+    return res.json();
+  }
+  const head = await request("/commits/main");
+  const snapshot = { ...cfg, branch: head.sha };
+  const path = "public/quizzes/" + file;
+  const indexPath = "public/quizzes/index.json";
+  const [index,quiz] = await Promise.all([getFile(snapshot,indexPath),getFile(snapshot,path)]);
+  const changed = new GhError("사이트와 GitHub의 문제가 달라요. 배포가 끝나면 새로고침해 주세요.");
+  if (!index || !quiz || !quiz.text || quiz.text !== displayed.replace(/^\uFEFF/, "")) throw changed;
+  const list = JSON.parse(index.text);
+  if (!Array.isArray(list) || !list.every(e=>typeof e?.file==="string" && typeof e.title==="string")) throw changed;
+  const targets = list.filter(e=>e.file===file);
+  if (targets.length !== 1 || targets[0].title !== title) throw changed;
+  const remaining = list.filter(e=>e.file!==file);
+  const tree = await request("/git/trees", {
+    base_tree: head.commit.tree.sha,
+    tree: [
+      { path, mode:"100644", type:"blob", sha:null },
+      { path:indexPath, mode:"100644", type:"blob", content:JSON.stringify(remaining,null,2)+"\n" }
+    ]
+  });
+  const commit = await request("/git/commits", {
+    message:"퀴즈 삭제: "+title, tree:tree.sha, parents:[head.sha]
+  });
+  await request("/git/refs/heads/main",{sha:commit.sha,force:false},"PATCH");
+}
+
