@@ -64,7 +64,7 @@ function openSetup(onDone: () => void) {
       setTeacherSheetId(id);
       sfx.correct();
       msg.className = "sheet-msg good";
-      msg.textContent = `✅ 연결됐어요: "${r.sheet}" 시트. 이제 학생 링크에 결과 보내기가 들어가요. 링크를 다시 복사해 주세요.`;
+      msg.textContent = `✅ 연결됨 · ${r.sheet} · ${r.ver || "버전 정보 없음"}` + (r.ver === "result-v2" ? " · 최신 전송 코드 확인 완료" : " · 기존 배포를 새 버전으로 업데이트하세요.") + " 학생 링크를 다시 복사해 주세요.";
       onDone();
     } else {
       msg.className = "sheet-msg bad";
@@ -84,15 +84,16 @@ function openSetup(onDone: () => void) {
     h("h2", { text: "📊 결과를 구글 시트로 모으기" }),
     h("p", { class: "muted", text: "무료예요. 선생님 구글 계정의 시트에 학생 한 명이 한 판 끝낼 때마다 한 줄씩 쌓여요." }),
     h("ol", { class: "sheet-steps" },
-      h("li", {}, "구글 시트를 새로 만들고 ", h("b", { text: "[확장 프로그램] → [Apps Script]" }), "를 열어요."),
-      h("li", {}, "원래 있던 코드를 지우고 아래 코드를 붙여 넣은 뒤 저장해요. ", copyBtn, code),
-      h("li", {}, h("b", { text: "[배포] → [새 배포] → 웹 앱" }), " · 실행: ", h("b", { text: "나" }), " · 액세스 권한: ", h("b", { text: "모든 사용자" })),
+      h("li", {}, "결과를 받을 구글 시트에서 ", h("b", { text: "[확장 프로그램] → [Apps Script]" }), "를 열어요."),
+      h("li", {}, "퀴즈 결과용 Code.gs만 아래 코드로 교체하고 저장하세요. ", copyBtn, code),
+      h("li", {text:"기존 연결은 [배포 관리] → 기존 주소의 연필 → [새 버전] → [배포]를 선택하세요."}),
+      h("li", {}, h("b", { text: "처음만 [배포] → [새 배포] → 웹 앱" }), " · 실행: ", h("b", { text: "나" }), " · 액세스 권한: ", h("b", { text: "모든 사용자" })),
       h("li", {}, "권한을 허용하고, 나온 ", h("b", { text: "웹 앱 URL" }), "을 아래에 붙여 넣어요."),
     ),
     input,
     h("div", { class: "sheet-actions" }, check, current ? off : null, h("button", { class: "ghost-btn", text: "닫기", on: { click: close } })),
     msg,
-    h("p", { class: "muted small", text: "학생이 낸 번호·이름·점수·틀린 문제만 가요. 같은 결과가 두 번 가도 시트에는 한 줄만 남아요." }),
+    h("p", { class: "muted small", text: "번호·별명·점수·오답·풀이 시간 등이 전송됩니다. 전송 완료 전에는 탭을 닫지 마세요." }),
   );
   document.body.append(dlg);
   dlg.showModal();

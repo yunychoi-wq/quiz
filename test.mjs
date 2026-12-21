@@ -45,3 +45,4 @@ try {
 } finally { await server.close(); }
 
 
+await import("./scripts/gas-sim.mjs");

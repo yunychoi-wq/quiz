@@ -20,7 +20,8 @@ var MAX_TEXT = 200;
 
 function doGet(e) {
   // 연결 확인용: ?ping=1
-  return json_({ ok: true, app: 'quiz-battle', sheet: '결과' });
+  // ver: 지금 배포된 코드가 어느 판인지 확인용(코드를 고치면 바꾼다)
+  return json_({ ok: true, app: 'quiz-battle', ver: 'result-v2', sheet: '결과' });
 }
 
 function doPost(e) {
@@ -34,21 +35,32 @@ function doPost(e) {
     return json_({ ok: false, error: 'BAD_REQUEST' });
   }
 
+  // 기록 ID만 짧게 예약한다. 시트 작업 중에는 다른 제출을 막지 않는다.
+  var cache = CacheService.getScriptCache();
+  var key = 'rid_' + data.id;
   var lock = LockService.getScriptLock();
+  if (!lock.tryLock(1500)) return json_({ok:false,error:'RETRY'});
   try {
-    lock.waitLock(20000); // 여러 학생이 동시에 보내도 줄이 섞이지 않게
-  } catch (err) {
-    return json_({ ok: false, error: 'BUSY' }); // 화면이 잠시 뒤 다시 보낸다
+    var status = cache.get(key);
+    if (status === 'done') return json_({ok:true,duplicate:true});
+    if (status) return json_({ok:false,error:'IN_PROGRESS'});
+    cache.put(key,'pending',360);
+  } finally {
+    lock.releaseLock();
   }
+
   try {
     var sheet = sheet_();
-    // 같은 기록 ID가 최근 1000줄 안에 있으면 다시 쓰지 않는다
-    var last = sheet.getLastRow();
+    // 기기에 보관됐다가 나중에 다시 온 결과(late)만: 최근 1000줄의 기록 ID로 한 번 더 거른다
+    var last = data.late === true ? sheet.getLastRow() : 0;
     if (last > 1) {
       var from = Math.max(2, last - 999);
       var ids = sheet.getRange(from, ID_COL, last - from + 1, 1).getValues();
       for (var i = 0; i < ids.length; i++) {
-        if (ids[i][0] === data.id) return json_({ ok: true, duplicate: true });
+        if (ids[i][0] === data.id) {
+          cache.put(key, 'done', 21600);
+          return json_({ ok: true, duplicate: true });
+        }
       }
     }
     sheet.appendRow([
@@ -66,22 +78,34 @@ function doPost(e) {
       text_(data.wrong),
       data.id,
     ]);
+    SpreadsheetApp.flush();
+    cache.put(key, 'done', 21600);
     return json_({ ok: true });
-  } finally {
-    lock.releaseLock();
+  } catch (err) {
+    cache.remove(key); // 쓰지 못했으면 "받음" 표시를 지워서 다시 보낼 때 들어가게
+    return json_({ ok: false, error: 'WRITE_FAILED' });
   }
 }
 
 function sheet_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = ss.getSheetByName(SHEET_NAME);
-  if (!sheet) {
-    sheet = ss.insertSheet(SHEET_NAME);
-    sheet.appendRow(HEADERS);
-    sheet.setFrozenRows(1);
-    sheet.getRange(1, 1, 1, HEADERS.length).setFontWeight('bold');
+  if (sheet) return sheet;
+  // 처음 한 번만: 여러 명이 동시에 와도 '결과' 탭이 두 개 생기지 않게 잠그고 만든다
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    sheet = ss.getSheetByName(SHEET_NAME);
+    if (!sheet) {
+      sheet = ss.insertSheet(SHEET_NAME);
+      sheet.appendRow(HEADERS);
+      sheet.setFrozenRows(1);
+      sheet.getRange(1, 1, 1, HEADERS.length).setFontWeight('bold');
+    }
+    return sheet;
+  } finally {
+    lock.releaseLock();
   }
-  return sheet;
 }
 
 // 시트 수식 주입 막기: = + - @ 로 시작하면 앞에 ' 를 붙인다

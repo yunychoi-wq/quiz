@@ -102,7 +102,10 @@ export function startSolo(
     const q = questions[qi];
     progEl.textContent = `${qi + 1} / ${questions.length}`;
     clear(stage);
+    screen.scrollTop = 0;
     window.scrollTo(0, 0);
+    stage.classList.remove("explaining");
+
     const card = h("div", { class: "so-card enter" }, h("div", { class: "so-q", text: q.question }));
     stage.append(card);
 
@@ -130,6 +133,8 @@ export function startSolo(
       };
       go.addEventListener("click", submit);
       input.addEventListener("keydown", (e) => e.key === "Enter" && submit());
+      // 화면 키보드가 올라오면 입력 칸이 가려지지 않게 보이는 곳으로
+      input.addEventListener("focus", () => setTimeout(() => input.scrollIntoView({ block: "center", behavior: "smooth" }), 350));
       card.append(h("div", { class: "so-short" }, input, go));
       setTimeout(() => input.focus(), 50);
     }
@@ -227,23 +232,26 @@ export function startSolo(
     const answerText =
       q.type === "ox" ? (q.answer ? "O" : "X") : q.type === "choice" ? `${q.answer + 1}번 ${q.choices[q.answer]}` : q.answer.join(" / ");
     const nextBtn = h("button", { class: "big-btn", text: qi + 1 < questions.length ? "다음 문제 ▶" : "결과 보기 🏆" });
-    nextBtn.addEventListener("click", () => next());
-    stage.append(
-      h("div", { class: "sv-explain so-explain" },
+    nextBtn.addEventListener("click", () => next(), { once: true });
+    stage.classList.add("explaining");
+    const box = h("div", { class: "sv-explain so-explain" },
         h("div", { class: "ex-label", text: "📖 괜찮아요, 다시 보면 돼요" }),
         h("div", { class: "ex-a", text: `정답: ${answerText}` }),
         q.explanation ? h("div", { class: "ex-body", text: q.explanation }) : null,
         q.video_time ? h("div", { class: "ex-video", text: `🎬 영상 ${q.video_time} 장면` }) : null,
         nextBtn,
-      ),
     );
-    nextBtn.focus();
+    stage.append(box);
+    nextBtn.focus({ preventScroll: true });
+    // 화면이 작아 넘치면 해설과 [다음 문제]가 보이도록
+    box.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
   async function treasureBox() {
     const gem = rollGem();
     timeBar.style.visibility = "hidden";
     clear(stage);
+    screen.scrollTop = 0;
     window.scrollTo(0, 0);
     const box = h("button", { class: "so-box", attrs: { "aria-label": "보물 상자 열기" }, text: "🎁" });
     const wrap = h("div", { class: "so-boxwrap" }, h("div", { class: "so-boxtitle", text: `${combo}연속 정답! 보물 상자를 눌러 열어요` }), box);
@@ -251,12 +259,15 @@ export function startSolo(
     sfx.box();
     await new Promise<void>((resolve) => {
       let taps = 0;
+      let opened = false;
       const open = async () => {
+        if (opened) return; // 열린 뒤 더 누르면 보석·점수가 겹쳐 들어가지 않게
         taps++;
         sfx.click();
         shake(box, taps);
         if (taps < 3) return; // 세 번 두드려야 열린다 (기대감)
-        box.removeEventListener("click", open);
+        opened = true;
+        box.setAttribute("disabled", "");
         box.classList.add("open");
         box.textContent = gem.icon;
         addGem(gem.id);
@@ -293,6 +304,7 @@ export function startSolo(
     const rate = correct / questions.length;
     const stars = rate >= 0.9 ? 3 : rate >= 0.7 ? 2 : rate >= 0.4 ? 1 : 0;
     clear(stage);
+    screen.scrollTop = 0;
     window.scrollTo(0, 0);
     const starRow = h("div", { class: "so-stars" });
     for (let i = 0; i < 3; i++) starRow.append(h("span", { class: "so-star", text: "★" }));
