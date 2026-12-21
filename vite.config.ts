@@ -119,8 +119,28 @@ function localQuizSave(): Plugin {
   };
 }
 
+function pdfFonts(): Plugin {
+  const dir = fileURLToPath(new URL("./node_modules/pdfjs-dist/cmaps/", import.meta.url));
+  return {
+    name:"pdf-character-maps",
+    async buildStart(){
+      if(this.meta.watchMode) return;
+      for(const name of await fs.readdir(dir)){
+        this.emitFile({type:"asset",fileName:"cmaps/"+name,source:await fs.readFile(path.join(dir,name))});
+      }
+    },
+    configureServer(server){
+      server.middlewares.use("/cmaps",async(req,res,next)=>{
+        const name=req.url?.slice(1)??"";
+        if(!/^[a-zA-Z0-9_-]+[.]bcmap$/.test(name))return next();
+        try { res.end(await fs.readFile(path.join(dir,name))) } catch {next()}
+      });
+    }
+  };
+}
+
 export default defineConfig({
   // 상대 경로: GitHub Pages(https://계정.github.io/저장소/)처럼 어느 하위 주소에 올려도 그대로 돌아간다
   base: "./",
-  plugins: [mockSheet(), localQuizSave()],
+  plugins: [pdfFonts(), mockSheet(), localQuizSave()],
 });

@@ -1,3 +1,4 @@
+import { pdfPicker } from "./pdf";
 // ✍️ 문제 만들기 도우미: ① AI 요청 문장 만들기 → ② AI 답 붙여 넣기(바로 검사·미리 보기) → ③ 미리 풀기·교실 대결·내려받기
 // 유료 AI API는 쓰지 않는다. 선생님이 요청 문장을 AI 대화창에 붙여 넣고 답을 다시 붙여 넣는다.
 import type { ParsedQuiz, Question } from "../engine/quiz-schema";
@@ -31,7 +32,7 @@ const SOURCE_UI: Record<SourceKind, { box: string; placeholder: string; rows: nu
     box: "범위·추가 요청 (선택)",
     placeholder: "예: 12~15쪽만 / 2단원 '물의 순환' 부분만 / 그래프 해석 문제를 많이",
     rows: 3,
-    guide: "📎 요청 문장을 붙여 넣은 AI 대화창에 PDF 파일을 함께 첨부해서 보내세요. 글자를 고를 수 없는 스캔 PDF는 AI가 잘 못 읽을 수 있어요.",
+    guide: "그림과 스캔 자료는 원본을 AI 대화창에 직접 첨부하세요.",
   },
   image: {
     box: "범위·추가 요청 (선택)",
@@ -143,6 +144,7 @@ export function startMaker(root: HTMLElement, opts: { onExit: () => void; onUse:
   }
   const boxLabel = h("div", { class: "mk-boxlabel" });
   const guide = h("div", { class: "mk-guide" });
+  const pdf=pdfPicker();
   const subs = h("textarea", { class: "mk-text" });
   const subsInfo = h("div", { class: "mk-hint" });
   const showSubsInfo = () => {
@@ -165,6 +167,7 @@ export function startMaker(root: HTMLElement, opts: { onExit: () => void; onUse:
       sourceButtons[k].classList.toggle("on", k === src);
       sourceButtons[k].setAttribute("aria-checked", String(k === src));
     }
+    pdf.panel.hidden = src !== "pdf";
     const ui = SOURCE_UI[src];
     boxLabel.textContent = ui.box;
     guide.textContent = ui.guide;
@@ -183,8 +186,15 @@ export function startMaker(root: HTMLElement, opts: { onExit: () => void; onUse:
   const copyPrompt = h("button", { class: "big-btn mk-copy", text: "📋 AI 요청 문장 복사" });
   const promptBox = h("textarea", { class: "mk-text mk-prompt", attrs: { readonly: "", rows: "6" } });
   promptBox.style.display = "none";
+  const clearCopy = () => { promptBox.value=""; promptBox.style.display="none"; copyPrompt.textContent="📋 AI 요청 문장 복사"; };
+  pdf.panel.addEventListener("input", clearCopy);
+  pdf.panel.addEventListener("drop", clearCopy);
+  pdf.panel.addEventListener("click", clearCopy);
+  sourcePick.addEventListener("click", clearCopy);
   copyPrompt.addEventListener("click", async () => {
-    const text = buildPrompt(draft, draft.source, draft.materials[draft.source]);
+    const excerpt=draft.source==="pdf"?pdf.read():"";
+    if(excerpt===null)return;
+    const text = buildPrompt(draft, draft.source, draft.materials[draft.source],excerpt);
     try {
       await navigator.clipboard.writeText(text);
       sfx.correct();
@@ -242,11 +252,13 @@ export function startMaker(root: HTMLElement, opts: { onExit: () => void; onUse:
     if (!parsed) return;
     sfx.click();
     const p = parsed;
+    pdf.reset();
     startSolo(root, p.quiz, { onExit: () => startMaker(root, opts) });
   });
   useBtn.addEventListener("click", () => {
     if (!parsed) return;
     sfx.click();
+    pdf.reset();
     opts.onUse(parsed);
   });
 
@@ -326,9 +338,9 @@ export function startMaker(root: HTMLElement, opts: { onExit: () => void; onUse:
   root.append(
     h("div", { class: "maker" },
       h("header", { class: "mk-top" },
-        h("button", { class: "ghost-btn", text: "← 처음 화면", on: { click: opts.onExit } }),
+        h("button", { class: "ghost-btn", text: "← 처음 화면", on: { click: () => { pdf.reset(); opts.onExit(); } } }),
         h("h1", { text: "✍️ 문제 만들기 도우미" }),
-        h("span", { class: "mk-hint", text: "쓰던 내용은 이 기기에 자동 저장돼요" }),
+        h("span", { class: "mk-hint", text: "첨부 파일과 추출문을 제외한 입력은 자동 저장돼요" }),
       ),
       h("section", { class: "panel mk-step" },
         h("h2", { text: "① AI에게 보낼 요청 문장 만들기" }),
@@ -338,6 +350,7 @@ export function startMaker(root: HTMLElement, opts: { onExit: () => void; onUse:
         totalEl,
         h("div", { class: "mk-boxlabel", text: "문제를 뽑을 자료" }),
         sourcePick,
+        pdf.panel,
         boxLabel,
         subs,
         subsInfo,
@@ -367,3 +380,4 @@ export function startMaker(root: HTMLElement, opts: { onExit: () => void; onUse:
   check();
   window.scrollTo(0, 0);
 }
+
