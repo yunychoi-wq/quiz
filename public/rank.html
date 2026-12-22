@@ -20,7 +20,7 @@ footer{margin:16px 0}body.present main{width:min(1150px,96%)}body.present main>:
 @media(prefers-reduced-motion:no-preference){.reveal .pillar{animation:rise .65s both}.reveal .r1{animation-delay:.2s}@keyframes rise{from{opacity:0;transform:translateY(40px)}}}
 @media(max-width:520px){#podium{padding:0 1%}.pillar small{font-size:11px}.medal{font-size:32px}td,th{padding:10px 2px}table{font-size:14px}#board nav{gap:8px}#board button{margin:0}}
 </style>
-<main>
+<canvas id="fire" aria-hidden="true" style="position:fixed;inset:0;width:100%;height:100%;z-index:20;pointer-events:none"></canvas><main>
 <a href="./" id="back">← 퀴즈 배틀</a>
 <h1>🏆 수업 순위표</h1>
 <section id="connect" hidden>
@@ -39,7 +39,7 @@ footer{margin:16px 0}body.present main{width:min(1150px,96%)}body.present main>:
 <button id="tools" hidden>다른 결과 불러오기</button><section id="board" hidden>
 <select aria-label="퀴즈 및 방식" id="group"></select>
 
-<nav><label><input type="checkbox" id="names"> 이름·별명 표시</label><label><input type="checkbox" id="top"> 상위 10위만</label><button id="present">⛶ 발표 화면</button></nav>
+<nav><label><input type="checkbox" id="names"> 이름·별명 표시</label><label><input type="checkbox" id="top"> 상위 10위만</label><button id="again">🎉 시상식 다시 보기</button><button id="present">⛶ 발표 화면</button></nav>
 <div id="stage"><div id="spark" aria-hidden="true"></div><h2>✦ 오늘의 주인공 ✦</h2><div id="podium"></div><div id="stats"></div></div>
 <h3>전체 순위</h3>
 <table><thead><tr><th>순위</th><th>참가자</th><th>정답</th><th>점수</th></tr></thead><tbody id="rows"></tbody></table><footer><p>같은 퀴즈와 방식에서 번호별 최고 점수만 반영합니다. 번호가 없으면 별명으로 구분하며 동점은 공동 순위입니다.</p></footer>
@@ -72,11 +72,46 @@ for(let i=0;i<32;i++){
 $("present").onclick=()=>{
  const on=document.body.classList.toggle("present");
  $("present").textContent=on?"발표 종료":"⛶ 발표 화면";
- window.scrollTo(0,0);
+ window.scrollTo(0,0);if(on)celebrate();
 };
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&document.body.classList.contains("present"))$("present").click()});
 const fmt=n=>n.toLocaleString("ko-KR");
 const display=s=>$("names").checked&&s.name?s.name:"참가자 "+s.id;
+
+let frame=0;
+function celebrate(){
+ cancelAnimationFrame(frame);
+ const canvas=$("fire"),ctx=canvas.getContext("2d");
+ canvas.width=innerWidth;canvas.height=innerHeight;
+ if($("stage").hidden||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+ const colors=["#ffe86b","#ff89cf","#75ffdf","#96c7ff","#fff","#ffac53"];
+ const w=canvas.width,h=canvas.height,start=performance.now();
+ const bits=Array.from({length:210},(_,i)=>{
+  const burst=i%3,angle=Math.random()*Math.PI*2,speed=45+Math.random()*Math.min(w*.22,220);
+  return {x:w*[.18,.82,.5][burst],y:h*[.32,.34,.21][burst],delay:[.2,.48,.92][burst]+Math.random()*.12,dx:Math.cos(angle)*speed,dy:Math.sin(angle)*speed,spin:Math.random()*12-6,c:colors[i%6],size:3+Math.random()*6};
+ });
+ function draw(now){
+  const elapsed=(now-start)/1000;
+  ctx.clearRect(0,0,w,h);
+  for(const b of bits){
+   const t=elapsed-b.delay;if(t<0||t>2.6)continue;
+   const d=1-Math.exp(-3*t);
+   ctx.save();ctx.globalAlpha=Math.min(1,(2.6-t)*1.5);
+   ctx.translate(b.x+d*b.dx+15*Math.sin(t*b.spin),b.y+d*b.dy+135*t*t);
+   ctx.rotate(t*b.spin);ctx.fillStyle=b.c;
+   ctx.fillRect(-b.size/2,-2,b.size,2+5*Math.abs(Math.cos(t*6)));
+   ctx.restore();
+  }
+  if(elapsed<3.8)frame=requestAnimationFrame(draw);
+ }
+ frame=requestAnimationFrame(draw);
+ for(const el of document.querySelectorAll(".pillar")){
+  const delay=el.classList.contains("r1")?620:el.classList.contains("r2")?310:0;
+  el.animate([{opacity:0,transform:"translateY(100%)"},{opacity:1,transform:"translateY(-7px)",offset:.8},{transform:"none"}],{duration:680,delay,fill:"backwards",easing:"ease-out"});
+  el.querySelector(".medal").animate([{transform:"scale(.1) rotate(-35deg)"},{transform:"scale(1.35) rotate(10deg)"},{transform:"scale(1)"}],{delay:delay+410,duration:750,fill:"backwards"});
+ }
+}
+$("again").onclick=celebrate;
 let lastStage="";
 function awards(scores){
  const stage=$("stage"),pod=$("podium"),stats=$("stats");
@@ -106,7 +141,7 @@ function awards(scores){
  }
  for(const [label,val] of [["참가",scores.length+"명"],["평균 점수",fmt(Math.round(scores.reduce((n,s)=>n+s.score,0)/scores.length))+"점"],["최고 점수",fmt(best)+"점"]])add(add(stats,"div",label),"b",val);
  const signature=$("group").value+pod.textContent;
- stage.classList.toggle("reveal",signature!==lastStage);lastStage=signature;
+ if(signature!==lastStage)celebrate();lastStage=signature;
 }
 function render(){
  const scores=[...(groups.get($("group").value)?.values()||[])].sort((a,b)=>b.score-a.score);
@@ -183,6 +218,11 @@ if(window.google?.script?.run){
   const sid=u.pathname.match(/^\/spreadsheets\/d\/([\w-]+)/)?.[1];
   const tab=new URLSearchParams(u.hash.slice(1)).get("gid")||u.searchParams.get("gid")||"0";
   if(u.hostname!=="docs.google.com"||!valid(sid,tab))return $("note").textContent="구글 시트의 결과 탭 주소를 확인해 주세요.";
+  if(!extension&&sid===fixed&&tab==="1580755019"){
+    const target=new URL("https://script.google.com/macros/s/AKfycbz81wlm9Qgab45DxHF5F7pD8gL-v-bGMtRTicrI9wM/dev");
+    for(const k of ["quiz","mode"])if(args.has(k))target.searchParams.set(k,args.get(k));
+    location.assign(target.href);return;
+  }
   args.delete("reset");args.set("sheet",sid);args.set("gid",tab);history.replaceState(null,'',location.pathname+location.search+"#"+args.toString());location.reload();
  };
  const extension=location.protocol==="chrome-extension:";
@@ -191,7 +231,8 @@ if(window.google?.script?.run){
  const address="https://docs.google.com/spreadsheets/d/"+id;
  $("source").value=address+"/edit?gid="+gid+"#gid="+gid;
  $("source").readOnly=extension;
- if(args.has("reset"))$("connect").hidden=false;
+ if(!extension&&id===fixed&&gid==="1580755019"){ $("connect").hidden=false;$("connect").querySelector("p").textContent="시트 연결을 누르면 선생님 Google 계정으로 순위표가 열립니다. 스크립트 편집 권한이 필요합니다."; $("manual").hidden=true; const manual=add($("connect"),"button","다른 방법으로 열기");manual.style.marginTop="14px";manual.onclick=()=>$("manual").hidden=!$("manual").hidden; }
+ else if(args.has("reset"))$("connect").hidden=false;
  else{
   const value=JSON.stringify([id,gid]);
   const clean=new URLSearchParams(args);
