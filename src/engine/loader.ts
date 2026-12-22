@@ -11,8 +11,8 @@ export function validFile(file: string) {
     && !file.includes("..") && !file.split("/").includes(".");
 }
 
-export async function loadQuizList(): Promise<QuizListEntry[]> {
-  const res = await fetch(`${import.meta.env.BASE_URL}quizzes/index.json`, { cache: "no-store" });
+export async function loadQuizList(fresh = false): Promise<QuizListEntry[]> {
+  const res = await fetch(`${import.meta.env.BASE_URL}quizzes/index.json${fresh ? "?t="+Date.now() : ""}`, { cache: "no-store" });
   if (!res.ok) throw new Error("문제 목록(quizzes/index.json)을 읽지 못했어요.");
   const data: unknown = await res.json();
   if (!Array.isArray(data)) return [];
@@ -21,9 +21,9 @@ export async function loadQuizList(): Promise<QuizListEntry[]> {
     .filter((e) => validFile(e.file));
 }
 
-export async function loadQuizFile(file: string): Promise<ParsedQuiz> {
+export async function loadQuizFile(file: string, fresh = false): Promise<ParsedQuiz> {
   if (!validFile(file)) throw new Error("문제 파일 주소를 확인하세요.");
-  const res = await fetch(`${import.meta.env.BASE_URL}quizzes/${encodeURI(file)}`, { cache: "no-store" });
+  const res = await fetch(`${import.meta.env.BASE_URL}quizzes/${encodeURI(file)}${fresh ? "?t="+Date.now() : ""}`, { cache: "no-store" });
   if (!res.ok) throw new Error(`문제 파일 ${file}을 읽지 못했어요.`);
   const text = await res.text();
   return parseQuizText(text, file);
@@ -118,3 +118,4 @@ export function parseCsvQuiz(text: string, fallbackTitle: string): ParsedQuiz {
   });
   return validateQuiz({ title, questions }, fallbackTitle);
 }
+

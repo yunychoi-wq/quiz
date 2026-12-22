@@ -1,4 +1,4 @@
-﻿import "./style.css";
+import "./style.css";
 import { loadQuizFile, loadQuizList, parseQuizText, type QuizListEntry } from "./engine/loader";
 import type { ParsedQuiz } from "./engine/quiz-schema";
 import { initParticles, isMuted, setMuted, sfx } from "./fx";
@@ -71,7 +71,8 @@ function muteButton() {
 document.body.append(muteButton());
 
 /** 방금 [학생용으로 올리기]로 올린 파일 이름(사이트 반영을 지켜본다) */
-let justPublished: { name: string; text: string } | null = null;
+const uploads = new Map<string, { text: string; parsed: ParsedQuiz }>();
+let lastList: QuizListEntry[] = [];
 
 /**
  * initial: 문제 만들기 도우미에서 넘어온 문제나 방금 올린 문제(바로 골라 둔다)
@@ -81,6 +82,8 @@ async function home(initial?: ParsedQuiz, initialFile?: string) {
   clear(app);
   window.scrollTo(0, 0);
   const quizList = h("div", { class: "quiz-list" }, h("p", { class: "muted", text: "문제 목록을 불러오는 중…" }));
+  let selectedFile = initialFile ?? null;
+  const progress=h("div",{class:"publish-progress",attrs:{"aria-live":"polite"}});
   const status = h("div", { class: "quiz-status" });
   const manage = h("button",{class:"ghost-btn quiz-manage",text:"문제 관리",attrs:{"aria-pressed":"false"}});
   const notice = h("div",{class:"manage-notice",attrs:{role:"status"}});
@@ -115,6 +118,7 @@ async function home(initial?: ParsedQuiz, initialFile?: string) {
   });
 
   function select(parsed: ParsedQuiz, entryEl: HTMLElement | null, file: string | null) {
+    selectedFile=file;
     current = parsed;
     quizList.querySelectorAll(".quiz-item").forEach((el) => el.classList.remove("on"));
     entryEl?.classList.add("on");
@@ -184,6 +188,7 @@ async function home(initial?: ParsedQuiz, initialFile?: string) {
         h("div",{class:"quiz-heading"},h("h2", { text: "1. 문제 고르기" }), manage),
         notice,
         quizList,
+        progress,
         dropZone,
         fileInput,
         h("button", {
@@ -217,15 +222,20 @@ async function home(initial?: ParsedQuiz, initialFile?: string) {
     ),
   );
 
-  try {
-    const list = await loadQuizList();
+  let version=0;
+  function renderList(){
+    const list = [
+      ...Array.from(uploads,([file,p])=>({file,title:p.parsed.quiz.title})).reverse(),
+      ...lastList.filter(entry=>!uploads.has(entry.file))
+    ];
     clear(quizList);
     if (list.length === 0) quizList.append(h("p", { class: "muted", text: "public/quizzes/index.json에 문제가 없어요." }));
     for (const entry of list) {
       const el = quizItem(entry, select);
-      if (initialFile && entry.file === initialFile && current === initial) el.classList.add("on");
+      if (entry.file === selectedFile) el.classList.add("on");
+      if (uploads.has(entry.file)) el.append(h("small",{class:"posting-tag",text:"배포 중"}));
       const row=h("div",{class:"quiz-row"},el);
-      if(removable(entry.file)){
+      if(removable(entry.file)&&!uploads.has(entry.file)){
         const remove=h("button",{class:"quiz-remove",text:"삭제",attrs:{"aria-label":entry.title+" 삭제"}});
         remove.onclick=()=>manageQuiz(entry,()=>{
           if(el.classList.contains("on")){
@@ -233,7 +243,9 @@ async function home(initial?: ParsedQuiz, initialFile?: string) {
             clear(status);
             startBtn.disabled=true;
           }
-          if(justPublished?.name===entry.file)justPublished=null;
+          if(selectedFile===entry.file)selectedFile=null;
+          lastList=lastList.filter(e=>e.file!==entry.file);
+          version++;
           row.remove();
           notice.textContent="‘"+entry.title+"’ 삭제 완료 · 사이트에는 배포가 끝나면 반영됩니다.";
         });
@@ -241,9 +253,25 @@ async function home(initial?: ParsedQuiz, initialFile?: string) {
       }
       quizList.append(row);
     }
+  }
+  if(uploads.size || lastList.length)renderList();
+  for(const [file,posted] of uploads){
+    progress.append(deployWatcher(file,posted.text,posted.parsed.quiz.title,list=>{
+      if(!quizList.isConnected || uploads.get(file)!==posted)return;
+      uploads.delete(file);
+      version++;
+      lastList=[...list.filter(e=>e.file===file),...list.filter(e=>e.file!==file)];
+      renderList();
+    }));
+  }
+  try {
+    const list=await loadQuizList(true);
+    if(quizList.isConnected && version===0){lastList=list;renderList()}
   } catch (e) {
-    clear(quizList);
-    quizList.append(h("p", { class: "muted", text: (e as Error).message }));
+    if(!version){
+      if(!lastList.length&&!uploads.size)clear(quizList);
+      notice.textContent=(e as Error).message;
+    }
   }
 }
 
@@ -290,8 +318,10 @@ function studentLinkBox(parsed: ParsedQuiz, file: string | null) {
     const publish = h("button", { class: "big-btn sl-qr", text: "☁ 학생용으로 올리기 → 링크·QR 만들기" });
     publish.addEventListener("click", () =>
       openPublish(parsed, (name, text) => {
-        justPublished = { name, text };
-        void home({ quiz: parsed.quiz, issues: [] }, name);
+        const saved={quiz:parsed.quiz,issues:[]};
+        uploads.delete(name);
+        uploads.set(name,{text,parsed:saved});
+        void home(saved,name);
       }),
     );
     box.append(
@@ -330,7 +360,6 @@ function studentLinkBox(parsed: ParsedQuiz, file: string | null) {
     }
   });
   box.append(h("div", { class: "link-row" }, input, copy, preview), qr);
-  if (file === justPublished?.name) box.append(deployWatcher(file, justPublished.text, () => (justPublished = null)));
   box.append(sheetStatusRow(apply));
   return box;
 }
@@ -419,7 +448,7 @@ function quizItem(entry: QuizListEntry, select: (p: ParsedQuiz, el: HTMLElement,
   const el = h("button", { class: "quiz-item", text: entry.title });
   el.addEventListener("click", async () => {
     try {
-      const parsed=await loadQuizFile(entry.file);
+      const parsed=uploads.get(entry.file)?.parsed ?? await loadQuizFile(entry.file,true);
       if(el.isConnected)select(parsed, el, entry.file);
     } catch (e) {
       alert((e as Error).message);
@@ -436,4 +465,5 @@ const sheetId = sheetParam && urlFromId(sheetParam) ? sheetParam : null;
 if (params.has("room")) void import("./live").then(m=>m.join(app,params.get("room")||""));
 else if (play) void studentEntry(play, params.get("mode") === "escape" ? "escape" : "solo", sheetId);
 else void home();
+
 

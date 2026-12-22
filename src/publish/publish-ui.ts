@@ -1,3 +1,4 @@
+import { loadQuizList, type QuizListEntry } from "../engine/loader";
 // [☁ 학생용으로 올리기] 창: 열어 둔 퀴즈(내 문제 파일·문제 만들기 도우미)를 public/quizzes에 올려 학생 링크·QR이 생기게 한다.
 // - 배포 사이트: 선생님의 GitHub 저장소로 올린다(토큰, 한 번만 설정) → 1~2분 뒤 사이트에 반영
 // - 내 컴퓨터 개발 서버: public/quizzes 폴더에 바로 저장(개발용)
@@ -17,21 +18,20 @@ async function saveLocal(name: string, text: string, title: string, overwrite: b
 }
 
 /** 올린 뒤 사이트에 반영됐는지 선생님 화면에서만 살펴본다(10초마다, 5분까지). 학생 기기는 묻지 않는다 */
-export function deployWatcher(file: string, expected: string, onReady: () => void): HTMLElement {
-  const el = h("div", { class: "pub-watch busy", text: "⏳ 사이트에 반영하는 중이에요(보통 1~2분). 그동안 학생이 열면 '아직 준비 중'이라고 나와요." });
+export function deployWatcher(file: string, expected: string, title: string, onReady: (list: QuizListEntry[]) => void): HTMLElement {
+  const el = h("div", { class: "pub-watch busy", text: "⏳ "+title+" · 등록 완료. 학생용 사이트에 반영 중입니다." });
   const started = Date.now();
   const tick = async () => {
     if (!el.isConnected && Date.now() - started > 2000) return; // 화면을 떠났으면 그만
     try {
-      const res = await fetch(`${import.meta.env.BASE_URL}quizzes/index.json?t=${Date.now()}`, { cache: "no-store" });
-      const list = (await res.json()) as { file?: string }[];
-      if (Array.isArray(list) && list.some((e) => e.file === file)) {
+      const list = await loadQuizList(true);
+      if (list.some(e=>e.file===file && e.title===title)) {
         const live = await fetch(import.meta.env.BASE_URL + "quizzes/" + encodeURIComponent(file) + "?t=" + Date.now(), { cache: "no-store" });
         if (!live.ok || (await live.text()).replace(/\r\n/g, "\n") !== expected.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n")) throw new Error("pending");
         el.className = "pub-watch ready";
-        el.textContent = "✅ 사이트에 반영됐어요. 이제 학생 태블릿에서 열 수 있어요!";
+        el.textContent = "✅ "+title+" · 학생 접속 가능";
+        onReady(list);
         sfx.correct();
-        onReady();
         return;
       }
     } catch {
@@ -183,3 +183,4 @@ function busy(b: HTMLButtonElement, on: boolean) {
   b.toggleAttribute("disabled", on);
   b.classList.toggle("busy", on);
 }
+

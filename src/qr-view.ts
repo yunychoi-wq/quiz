@@ -36,6 +36,11 @@ export async function showQr(info: QrInfo) {
     setTimeout(() => (copy.textContent = "📋 링크 복사"), 2000);
   });
 
+  const filter = info.attendance ? "" : "#quiz=" + encodeURIComponent(info.title) + "&mode=" + info.tone;
+  const scores = h("a", {class:"qr-scores",attrs:{href:"./rank.html?v=class2"+filter,target:"_blank",rel:"noopener noreferrer"}},
+    h("span",{class:"qr-cup",text:"🏆"}),
+    h("span",{},h("strong",{text:"수업 순위표 열기"}),h("small",{text:info.attendance?"구글 시트 기록 · 실시간 순위는 방에서 확인":"교사용 · 새 탭에서 열기"})),
+    h("span",{text:"↗",attrs:{"aria-hidden":"true"}}));
   dlg.append(
     h("div", { class: "qr-side" },
       h("div", { class: "qr-badge", text: info.badge }),
@@ -48,6 +53,7 @@ export async function showQr(info: QrInfo) {
       ),
       local ? h("div", { class: "qr-local", text: "⚠ 지금 주소는 이 컴퓨터에서만 열려요. 학생 기기에서 쓰려면 먼저 인터넷에 올려야 해요." }) : null,
       h("div", { class: "qr-url", text: info.url }),
+      scores,
       h("div", { class: "qr-actions" }, copy, h("button", { class: "big-btn", text: "닫기", on: { click: close } })),
     ),
     qrBox,

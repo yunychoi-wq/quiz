@@ -54,6 +54,8 @@ function render(){
   for(const value of [(["","🥇","🥈","🥉"][rank]||"")+rank,$("names").checked&&s.name?s.name:"참가자 "+s.id,s.correct,s.score.toLocaleString("ko-KR")])tr.insertCell().textContent=value;
  });
 }
+const params=new URLSearchParams(location.hash.slice(1));
+const wanted=params.get("quiz") ? params.get("quiz")+" · "+(params.get("mode")==="escape"?"방탈출":"혼자 풀기") : "";
 function load(data){
  const prev=$("group").value;
  groups.clear();$("board").hidden=true;$("rows").replaceChildren();$("group").replaceChildren();
@@ -72,9 +74,14 @@ function load(data){
  }
  for(const [label,g] of groups)$("group").add(new Option(label+" ("+g.size+"명)",label));
  if(groups.has(prev))$("group").value=prev;
+ else if(wanted){
+  if(!groups.has(wanted))$("group").add(new Option(wanted+" (제출 대기 중)",wanted));
+  $("group").value=wanted;
+ }
  else if(groups.size)$("group").selectedIndex=groups.size-1;
  $("note").textContent=groups.size?new Date().toLocaleTimeString("ko-KR")+" 갱신 · "+groups.size+"개 경기 · 제외 "+skip+"행":"표시할 기록이 없어요.";
- $("board").hidden=!groups.size;render();
+ if(wanted&&$("group").value===wanted&&!groups.has(wanted))$("note").textContent="이 퀴즈에 제출된 기록을 기다리고 있어요.";
+ $("board").hidden=!groups.size&&!wanted;render();
 }
 for(const id of ["names","top","group"])$(id).onchange=render;
 $("show").onclick=()=>{load(split($("raw").value));$("raw").value=""};
@@ -90,24 +97,37 @@ if(window.google?.script?.run){
  $("refresh").onclick=sync;setInterval(()=>{if($("auto").checked)sync()},15000);sync();
 }else{
  const key="qb-rank-source";
- const args=new URLSearchParams(location.hash.slice(1));
+ const args=params;
  const valid=(id,gid)=>/^[A-Za-z0-9_-]{20,120}$/.test(id||"")&&/^\d{1,12}$/.test(gid||"");
  let id=args.get("sheet"),gid=args.get("gid");
- if(!id){try{[id,gid]=JSON.parse(sessionStorage.getItem(key)||"[]")}catch{}}
+ const defaultKey="qb-teacher-rank-default";
+ if(!id){try{[id,gid]=JSON.parse(localStorage.getItem(defaultKey)||sessionStorage.getItem(key)||"[]")}catch{}}
  $("sheetForm").onsubmit=e=>{
   e.preventDefault();
   const u=new URL($("source").value);
   const sid=u.pathname.match(/^\/spreadsheets\/d\/([\w-]+)/)?.[1];
   const tab=new URLSearchParams(u.hash.slice(1)).get("gid")||u.searchParams.get("gid")||"0";
   if(u.hostname!=="docs.google.com"||!valid(sid,tab))return $("note").textContent="구글 시트의 결과 탭 주소를 확인해 주세요.";
-  location.hash="sheet="+sid+"&gid="+tab;location.reload();
+  args.set("sheet",sid);args.set("gid",tab);location.hash=args.toString();location.reload();
  };
  if(!valid(id,gid))$("connect").hidden=false;
  else{
-  try{sessionStorage.setItem(key,JSON.stringify([id,gid]));history.replaceState(null,"",location.pathname+location.search)}catch{}
+  const value=JSON.stringify([id,gid]);
+  const clean=new URLSearchParams(args);
+  for(const field of ["sheet","gid","remember"])clean.delete(field);
+  try{sessionStorage.setItem(key,value);history.replaceState(null,"",location.pathname+location.search+(clean.size?"#"+clean:""))}catch{}
   $("manual").hidden=true;$("sync").hidden=false;$("sync").style.display="flex";
   const off=document.createElement("button");off.textContent="연결 해제";
-  off.onclick=()=>{try{sessionStorage.removeItem(key)}catch{}location.replace(location.pathname+"?reset="+Date.now())};
+  const keep=document.createElement("button");
+  function remember(){
+   try{localStorage.setItem(defaultKey,value);keep.textContent="✓ 기본 시트로 저장됨";keep.disabled=true}
+   catch{keep.textContent="저장 불가 · 현재 탭만 연결"}
+  }
+  keep.textContent="이 브라우저의 기본 시트로 저장";
+  try{if(localStorage.getItem(defaultKey)===value)remember()}catch{}
+  keep.onclick=remember;
+  $("sync").append(keep);
+  off.onclick=()=>{try{sessionStorage.removeItem(key);if(localStorage.getItem(defaultKey)===value)localStorage.removeItem(defaultKey)}catch{}location.replace(location.pathname+"?reset="+Date.now())};
   $("sync").append(off);$("auto").checked=true;
   let busy=false;
   async function update(){
@@ -119,7 +139,9 @@ if(window.google?.script?.run){
     url.search=new URLSearchParams({gid,range:"A:H",headers:"1",tqx:"out:csv",tq:"select A,B,C,D,E,F,G,H where F is not null",t:String(Date.now())});
     const res=await fetch(url,{credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal:abort.signal});
     if(!res.ok||!res.headers.get("content-type")?.includes("csv"))throw Error();
-    load(split(await res.text()));
+    const data=split(await res.text());
+    load(data);
+    if(args.get("remember")==="1"&&data[0]?.includes("점수")){remember();args.delete("remember")}
    }catch{
     $("note").textContent="갱신 실패 · 시트 공유 설정과 인터넷 연결을 확인하세요. 이전 순위는 최신 기록이 아닐 수 있습니다.";
    }finally{clearTimeout(timer);busy=false;$("refresh").disabled=false}

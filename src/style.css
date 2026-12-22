@@ -898,3 +898,18 @@ body:has(.solo) .mute-btn { top: 12px; bottom: auto; width: 44px; height: 44px; 
 .pdf-pick{background:var(--gold);font-weight:900;border:0;border-radius:12px;color:#291140;padding:14px 20px;font-size:18px}
 .pdf-range input{width:76px;border-radius:10px;border:1px solid #ae98d2;padding:10px;background:#190b30;color:white;font:inherit}
 .pdf-panel textarea{width:100%;min-width:0}
+.publish-progress:empty{display:none}
+.publish-progress{display:grid;gap:8px;overflow-wrap:anywhere}
+.posting-tag{display:inline-block;margin-left:10px;background:#ffdc67;color:#2a1649;font-size:14px;border-radius:12px;padding:3px 10px}
+
+.qr-scores{display:flex;gap:14px;align-items:center;padding:13px 16px;border-radius:16px;text-decoration:none;color:#221140;background:linear-gradient(112deg,#ffe996,#ffc644);box-shadow:0 4px 0 #ad6d14;line-height:1.3}
+.qr-scores:hover{background:#ffecab}
+.qr-scores:focus-visible{outline:4px solid white;outline-offset:4px}
+.qr-cup{font-size:32px}
+.qr-scores strong,.qr-scores small{display:block}
+.qr-scores strong{font-size:clamp(18px,2vw,24px);font-weight:900}
+.qr-scores small{font-size:14px;margin-top:3px;font-weight:700;color:#594019}
+.qr-scores span:last-child{margin-left:auto;font-size:26px}
+.qr-dialog[open]{height:auto;min-height:0;overflow:auto;grid-template-rows:auto;max-height:calc(100dvh - 24px)}
+.qr-dialog .qr-side{width:100%;overflow-wrap:anywhere}
+@media(max-height:760px){.qr-side{gap:10px}.qr-dialog .qr-steps{margin:0;font-size:17px}.qr-dialog .qr-title{font-size:26px}.qr-scores{padding:9px 13px}}
