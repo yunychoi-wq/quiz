@@ -9,10 +9,10 @@
 <h1>🏆 수업 순위표</h1>
 <section id="connect" hidden>
 <small>교사용 · Google Sheets</small>
-<p>결과 탭 주소를 입력하세요. 링크를 아는 사람이 볼 수 있는 시트만 연결됩니다. 학생 정보가 포함된 주소를 공유하지 마세요.</p>
+<p>결과를 가져오면 여기에 순위가 바로 표시됩니다. 이름은 처음에 숨겨집니다.</p>
 <form id="sheetForm"><nav><input type="url" autocomplete="off" required id="source" placeholder="https://docs.google.com/spreadsheets/…" aria-label="구글 시트 주소" style="flex:1;min-width:180px;border:0;border-radius:12px;padding:15px;font:inherit"><button class="primary">시트 연결</button></nav></form>
 </section>
-<section id="manual">
+<section id="manual" hidden>
 <small>교사용 · 이 화면에서만 처리</small>
 <p>결과 시트에서 첫 줄의 열 제목을 포함해 복사한 뒤 아래에 붙여 넣으세요. 파일로 받은 CSV도 열 수 있어요.</p>
 <textarea id="raw" rows="3" aria-label="결과 표" placeholder="보낸 시각    퀴즈    방식    번호    이름    점수 …"></textarea>
@@ -62,7 +62,9 @@ function load(data){
  const [head=[],...rows]=data;
  const col=(...keys)=>head.findIndex(x=>keys.includes(x.trim()));
  const score=col("점수","score"),name=col("이름","별명","닉네임"),no=col("번호","학번"),quiz=col("퀴즈","퀴즈명"),mode=col("방식","모드"),right=col("맞힌 수","정답 수"),total=col("문제 수");
+ if(!head.length)return $("note").textContent="아직 제출된 결과가 없어요.";
  if(score<0||(name<0&&no<0))return $("note").textContent="점수와 번호 또는 이름 열이 필요해요. 첫 줄부터 복사하세요.";
+ $("manual").hidden=true;
  let skip=0;
  for(const r of rows){
   const raw=(r[score]||"").replace(/,/g,"").trim(),key=r[no]?"n"+r[no]:r[name]?"a"+r[name]:"";
@@ -84,10 +86,12 @@ function load(data){
  $("board").hidden=!groups.size&&!wanted;render();
 }
 for(const id of ["names","top","group"])$(id).onchange=render;
-$("show").onclick=()=>{load(split($("raw").value));$("raw").value=""};
+$("raw").onpaste=()=>setTimeout(()=>$("show").click(),0);
+$("show").onclick=()=>{if(!$("raw").value.trim())return;load(split($("raw").value));$("raw").value=""};
 $("file").onchange=async e=>{const f=e.target.files[0];if(f)load(split(await f.text()));e.target.value=""};
 $("clear").onclick=()=>location.reload();
 if(window.google?.script?.run){
+ $("auto").checked=true;
  $("manual").hidden=$("back").hidden=true;$("sync").hidden=false;$("sync").style.display="flex";
  let busy=false;
  function sync(){
@@ -108,9 +112,15 @@ if(window.google?.script?.run){
   const sid=u.pathname.match(/^\/spreadsheets\/d\/([\w-]+)/)?.[1];
   const tab=new URLSearchParams(u.hash.slice(1)).get("gid")||u.searchParams.get("gid")||"0";
   if(u.hostname!=="docs.google.com"||!valid(sid,tab))return $("note").textContent="구글 시트의 결과 탭 주소를 확인해 주세요.";
-  args.set("sheet",sid);args.set("gid",tab);location.hash=args.toString();location.reload();
+  args.delete("reset");args.set("sheet",sid);args.set("gid",tab);history.replaceState(null,'',location.pathname+location.search+"#"+args.toString());location.reload();
  };
- if(!valid(id,gid))$("connect").hidden=false;
+ const extension=location.protocol==="chrome-extension:";
+ const fixed="1HEf3uGT4mk34mRptH6OJK96XbNfF-DjeL8Ub6BDgFYU";
+ if(!valid(id,gid)||extension){id=fixed;gid="1580755019"}
+ const address="https://docs.google.com/spreadsheets/d/"+id;
+ $("source").value=address+"/edit?gid="+gid+"#gid="+gid;
+ $("source").readOnly=extension;
+ if(args.has("reset"))$("connect").hidden=false;
  else{
   const value=JSON.stringify([id,gid]);
   const clean=new URLSearchParams(args);
@@ -127,7 +137,7 @@ if(window.google?.script?.run){
   try{if(localStorage.getItem(defaultKey)===value)remember()}catch{}
   keep.onclick=remember;
   $("sync").append(keep);
-  off.onclick=()=>{try{sessionStorage.removeItem(key);if(localStorage.getItem(defaultKey)===value)localStorage.removeItem(defaultKey)}catch{}location.replace(location.pathname+"?reset="+Date.now())};
+  off.onclick=()=>{try{sessionStorage.removeItem(key);if(localStorage.getItem(defaultKey)===value)localStorage.removeItem(defaultKey)}catch{}history.replaceState(null,'',location.pathname+"#reset=1");location.reload()};
   $("sync").append(off);$("auto").checked=true;
   let busy=false;
   async function update(){
@@ -137,13 +147,27 @@ if(window.google?.script?.run){
    try{
     const url=new URL("https://docs.google.com/spreadsheets/d/"+id+"/gviz/tq");
     url.search=new URLSearchParams({gid,range:"A:H",headers:"1",tqx:"out:csv",tq:"select A,B,C,D,E,F,G,H where F is not null",t:String(Date.now())});
-    const res=await fetch(url,{credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal:abort.signal});
+    const res=await fetch(url,{credentials:extension?"include":"omit",cache:"no-store",referrerPolicy:"no-referrer",signal:abort.signal});
     if(!res.ok||!res.headers.get("content-type")?.includes("csv"))throw Error();
     const data=split(await res.text());
+    $("connect").hidden=true;
+    $("sync").style.display="flex";
     load(data);
     if(args.get("remember")==="1"&&data[0]?.includes("점수")){remember();args.delete("remember")}
    }catch{
-    $("note").textContent="갱신 실패 · 시트 공유 설정과 인터넷 연결을 확인하세요. 이전 순위는 최신 기록이 아닐 수 있습니다.";
+    $("auto").checked=false;
+    $("connect").hidden=false;
+    if($("board").hidden){
+     $("sync").style.display="none";
+     $("manual").hidden=false;
+     $("note").textContent="";
+    }else $("note").textContent="갱신 실패 · 이전 순위입니다.";
+    $("connect").querySelector("p").textContent=extension?"결과를 읽지 못했어요. 허용된 Google 계정으로 로그인한 뒤 시트 연결을 눌러 주세요.":"시트를 읽지 못했어요. 비공개 시트는 선생님용 확장 프로그램에서 연결하거나, 아래에서 결과 CSV를 열어 주세요. 공유 범위는 유지하세요.";
+    if(!$("download")){
+     const a=document.createElement("a");
+     a.id="download";a.href=address+"/export?format=csv&gid="+gid;a.target="_blank";a.rel="noreferrer";a.textContent="결과 CSV 다운로드 ↗";
+     $("manual").prepend(a,document.createElement("br"));
+    }
    }finally{clearTimeout(timer);busy=false;$("refresh").disabled=false}
   }
   $("note").textContent="결과 시트를 읽고 있어요…";$("refresh").onclick=update;

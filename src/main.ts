@@ -183,7 +183,7 @@ async function home(initial?: ParsedQuiz, initialFile?: string) {
         h("div", { class: "logo-main", text: "QUIZ BATTLE" }),
         h("div", { class: "logo-sub", text: "모둠 대결 ⚔🏁 · 혼자 풀기 📱" }),
       ),
-      h("nav",{class:"live-links"},h("a",{class:"ghost-btn",text:"⚡ 배틀 참여",attrs:{href:"?room="}}),h("a",{class:"ghost-btn",text:"🏆 수업 순위표",attrs:{href:"./rank.html"}})),
+      h("nav",{class:"live-links"},h("a",{class:"ghost-btn",text:"⚡ 배틀 참여",attrs:{href:"?room="}}),h("a",{class:"ghost-btn",text:"🏆 수업 순위표",attrs:{href:"./rank.html?v=class3"}})),
       h("section", { class: "panel" },
         h("div",{class:"quiz-heading"},h("h2", { text: "1. 문제 고르기" }), manage),
         notice,

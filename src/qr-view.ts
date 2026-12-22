@@ -37,7 +37,7 @@ export async function showQr(info: QrInfo) {
   });
 
   const filter = info.attendance ? "" : "#quiz=" + encodeURIComponent(info.title) + "&mode=" + info.tone;
-  const scores = h("a", {class:"qr-scores",attrs:{href:"./rank.html?v=class2"+filter,target:"_blank",rel:"noopener noreferrer"}},
+  const scores = h("a", {class:"qr-scores",attrs:{href:"./rank.html?v=class3"+filter,target:"_blank",rel:"noopener noreferrer"}},
     h("span",{class:"qr-cup",text:"🏆"}),
     h("span",{},h("strong",{text:"수업 순위표 열기"}),h("small",{text:info.attendance?"구글 시트 기록 · 실시간 순위는 방에서 확인":"교사용 · 새 탭에서 열기"})),
     h("span",{text:"↗",attrs:{"aria-hidden":"true"}}));
