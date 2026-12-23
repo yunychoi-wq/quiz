@@ -3,10 +3,48 @@ import { h } from "./ui";
 import { showQr } from "./qr-view";
 import type { Quiz, Question } from "./engine/quiz-schema";
 import "./live.css";
+import { celebrate, confettiRain, sfx } from "./fx";
+
+type Medal={rank:number;score:number;names:string[]};
+type Ceremony={quiz:string;count:number;medals:Medal[]};
+function podium(list:Player[]){
+ const medals:Medal[]=[];
+ for(const [i,p] of list.entries()){
+  const last=medals[medals.length-1];
+  if(last&&last.score===p.score)last.names.push(p.name);
+  else if(i<3)medals.push({rank:i+1,score:p.score,names:[p.name]});
+  else break;
+ }
+ return medals;
+}
+function ceremony(box:HTMLElement,data:Ceremony,teacher=false){
+ const current=data.medals[0];
+ const stage=h("div",{class:"aw-stage",attrs:{"aria-live":"polite"}},
+  h("small",{text:data.quiz+" · "+data.count+"명 참여"}),
+  title(current.rank===1?"🏆 우승을 축하합니다!":"✨ "+current.rank+"위 수상을 축하합니다!"));
+ const steps=h("div",{class:"aw-steps"});
+ for(const medal of data.medals){
+  const {rank,score,names}=medal;
+  steps.append(h("div",{class:"aw-step aw-"+rank+(medal===current?" aw-new":"")},
+   h("div",{class:"aw-medal",text:["","👑","🥈","🥉"][rank]}),
+   h("strong",{text:(names.length>1?"공동 ":"")+rank+"위"}),
+   h("div",{class:"aw-names"},...names.map(name=>h("div",{text:name}))),
+   h("div",{class:"aw-score",text:score.toLocaleString("ko-KR")+"점"})));
+ }
+ stage.append(steps);
+ box.replaceChildren(stage);
+ window.scrollTo(0,0);
+ if(!matchMedia("(prefers-reduced-motion: reduce)").matches){
+  celebrate(teacher?1:0.4);
+  if(current.rank===1)confettiRain(teacher?3:1);
+ }
+ if(teacher){if(current.rank===1)sfx.fanfare();else sfx.reveal()}
+}
+
 
 type Phase="lobby"|"ask"|"reveal"|"final";
 type Player={name:string; link:DataConnection; score:number; hits:number; answer?:string; gain:number};
-type View={phase:Phase; index:number; count:number; question:string; options:string[]; solution:string; note:string; left:number; score:number; gain:number; rank:number; submitted:boolean; leaders:string[]};
+type View={ceremony?:Ceremony;phase:Phase; index:number; count:number; question:string; options:string[]; solution:string; note:string; left:number; score:number; gain:number; rank:number; submitted:boolean; leaders:string[]};
 const button=(text:string,click:()=>void)=>h("button",{text,on:{click}});
 const line=(text:string)=>h("p",{text});
 const title=(text:string)=>h("h2",{text});
@@ -43,6 +81,7 @@ export function host(app:HTMLElement,quiz:Quiz,seconds:number){
  const url=location.origin+location.pathname+"?room="+code;
  let phase:Phase="lobby",index=-1,end=0,timer=0;
  const players=new Map<string,Player>();
+ let activeAwards:Ceremony|undefined;
  const all=()=>[...players.values()].sort((a,b)=>b.score-a.score);
  const seen=new WeakMap<DataConnection,number>();
  const connected=()=>all().filter(p=>p.link.open&&Date.now()-(seen.get(p.link)??0)<30000);
@@ -66,13 +105,13 @@ export function host(app:HTMLElement,quiz:Quiz,seconds:number){
  };
  function send(p:Player,rank:number,leaders:string[]){
   const q=quiz.questions[index];
-  const view:View={phase,index,count:quiz.questions.length,question:q?.question||"",options:q?options(q):[],
+  const view:View={ceremony:activeAwards,phase,index,count:quiz.questions.length,question:q?.question||"",options:q?options(q):[],
    solution:phase==="reveal"?solution(q):"",note:phase==="reveal"?q.explanation||"":"",
    left:end?Math.max(0,end-Date.now()):0,score:p.score,gain:p.gain,rank,submitted:p.answer!==undefined,leaders};
   if(p.link.open)p.link.send(view);
  }
  function broadcast(single?:Player){
-  const list=all(),leaders=phase==="final"||phase==="reveal"?list.slice(0,5).map(p=>p.name+" · "+p.score+"점"):[];
+  const list=all(),leaders=!activeAwards&&(phase==="final"||phase==="reveal")?list.slice(0,5).map(p=>p.name+" · "+p.score+"점"):[];
   let rank=1;
   list.forEach((p,i)=>{if(i&&list[i-1].score!==p.score)rank=i+1;if(!single||single===p)send(p,rank,leaders)});
   return leaders;
@@ -95,9 +134,23 @@ export function host(app:HTMLElement,quiz:Quiz,seconds:number){
   box.replaceChildren(title("정답  "+solution(q)),line(q.explanation||""),grid(counts),
    line("정답 "+all().filter(p=>p.gain>0).length+"명 / 제출 "+all().filter(p=>p.answer!==undefined).length+"명"),
    title("현재 TOP 5"),...broadcast().map(line),
-   index+1<quiz.questions.length?button("다음 문제",ask):button("최종 순위",finish));
+   index+1<quiz.questions.length?button("다음 문제",ask):h("div",{},button("🏆 시상식 시작",startAwards),button("최종 순위",finish)));
+ }
+ function startAwards(){
+  const list=all(),medals=podium(list);
+  if(!medals.length)return;
+  phase="final";
+  function show(i:number){
+   activeAwards={quiz:quiz.title,count:list.length,medals:medals.slice(i)};
+   broadcast();
+   ceremony(box,activeAwards,true);
+   const next=i>0?button(medals[i-1].rank+"위 공개",()=>show(i-1)):button("🎉 시상식 다시 보기",startAwards);
+   box.append(next,button("전체 순위 보기",finish));
+  }
+  show(medals.length-1);
  }
  function finish(){
+  activeAwards=undefined;
   phase="final";broadcast();
   const list=all();
   const save=button("결과 CSV 저장",()=>{
@@ -105,7 +158,7 @@ export function host(app:HTMLElement,quiz:Quiz,seconds:number){
    const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/^([\s]*[=+@-])/,"'$1").replace(/"/g,'""')+'"').join(",")).join("\r\n");
    const a=h("a");a.href=URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv"}));a.download="battle.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
   });
-  box.replaceChildren(title("🏆 최종 순위"),save,...list.map(p=>line((list.findIndex(x=>x.score===p.score)+1)+"위   "+p.name+" · "+p.score+"점   ("+p.hits+"개 정답)")));
+  box.replaceChildren(title("🏆 최종 순위"),button("🏆 시상식 시작",startAwards),save,...list.map(p=>line((list.findIndex(x=>x.score===p.score)+1)+"위   "+p.name+" · "+p.score+"점   ("+p.hits+"개 정답)")));
  }
  peer.on("open",()=>{
   clearTimeout(opening);network.textContent=""; if(index>=0)return;
@@ -195,6 +248,11 @@ export function join(app:HTMLElement,code:string){
    attempts=0;
    finished=d.phase==="final";
    window.scrollTo(0,0);
+   if(d.ceremony?.medals?.length){
+    ceremony(box,d.ceremony);
+    box.append(line(nick+" · "+d.rank+"위 · "+d.score+"점"));
+    return;
+   }
    if(d.ack!==undefined){box.replaceChildren(title("제출 완료"),line("정답 공개를 기다려 주세요."));return}
    if(d.phase==="lobby"){box.replaceChildren(title(nick+" 님, 입장 완료"),line("교사가 시작하면 첫 문제가 나타납니다."));return}
    if(d.phase==="ask"){
