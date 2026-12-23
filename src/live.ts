@@ -43,8 +43,14 @@ function ceremony(box:HTMLElement,data:Ceremony,teacher=false){
 
 
 type Phase="lobby"|"ask"|"reveal"|"final";
-type Player={name:string; link:DataConnection; score:number; hits:number; answer?:string; gain:number};
-type View={ceremony?:Ceremony;phase:Phase; index:number; count:number; question:string; options:string[]; solution:string; note:string; left:number; score:number; gain:number; rank:number; submitted:boolean; leaders:string[]};
+const BASE_POINTS=50;
+const streakBonus=(streak:number)=>Math.min(5,Math.max(0,streak-1))*5;
+function awardPoints(streak:number,left:number,seconds:number){
+ const speed=seconds?Math.round(50*Math.min(1,Math.max(0,left)/(seconds*1000))):0;
+ return BASE_POINTS+speed+streakBonus(streak);
+}
+type Player={name:string; link:DataConnection; score:number; hits:number; streak:number; answer?:string; gain:number};
+type View={ceremony?:Ceremony;phase:Phase; index:number; count:number; question:string; options:string[]; solution:string; note:string; left:number; score:number; gain:number; streak:number; rank:number; submitted:boolean; leaders:string[]};
 const button=(text:string,click:()=>void)=>h("button",{text,on:{click}});
 const line=(text:string)=>h("p",{text});
 const title=(text:string)=>h("h2",{text});
@@ -107,7 +113,7 @@ export function host(app:HTMLElement,quiz:Quiz,seconds:number){
   const q=quiz.questions[index];
   const view:View={ceremony:activeAwards,phase,index,count:quiz.questions.length,question:q?.question||"",options:q?options(q):[],
    solution:phase==="reveal"?solution(q):"",note:phase==="reveal"?q.explanation||"":"",
-   left:end?Math.max(0,end-Date.now()):0,score:p.score,gain:p.gain,rank,submitted:p.answer!==undefined,leaders};
+   left:end?Math.max(0,end-Date.now()):0,score:p.score,gain:p.gain,streak:p.streak,rank,submitted:p.answer!==undefined,leaders};
   if(p.link.open)p.link.send(view);
  }
  function broadcast(single?:Player){
@@ -129,6 +135,7 @@ export function host(app:HTMLElement,quiz:Quiz,seconds:number){
  function reveal(){
   if(phase!=="ask")return;
   clearTimeout(timer);phase="reveal";end=0;
+  for(const p of players.values())if(!p.gain)p.streak=0;
   const q=quiz.questions[index],labels=options(q);
   const counts=labels.map((v,i)=>v+" · "+all().filter(p=>p.answer===String(i)).length+"명");
   box.replaceChildren(title("정답  "+solution(q)),line(q.explanation||""),grid(counts),
@@ -163,7 +170,8 @@ export function host(app:HTMLElement,quiz:Quiz,seconds:number){
  peer.on("open",()=>{
   clearTimeout(opening);network.textContent=""; if(index>=0)return;
   box.replaceChildren(title(quiz.title),line("참여 코드"),h("strong",{class:"live-code",text:code}),
-   line("정답 500점 + 남은 시간에 따라 최대 500점 · "+(seconds?seconds+"초":"시간 제한 없음")),
+   line("정답 50점 · "+(seconds?seconds+"초 · 속도 보너스 최대 50점":"시간 제한 없음 · 속도 보너스 없음")),
+   line("🔥 2연속부터 5점씩 추가 · 6연속 이상은 매번 +25점 · 오답이나 미응답 시 초기화"),
    button("참여 QR",()=>void showQr({url,title:quiz.title,badge:"실시간 배틀 "+code,tone:"solo",collecting:false,attendance})),
    button("링크 복사",()=>void navigator.clipboard.writeText(url).then(()=>network.textContent="링크를 복사했어요.").catch(()=>prompt("참여 링크",url))),
    info,room,button("첫 문제 시작",ask));refresh();
@@ -184,7 +192,7 @@ export function host(app:HTMLElement,quiz:Quiz,seconds:number){
     link.send({error:"이미 시작했거나 인원이 찼거나 같은 별명이 있어요."});setTimeout(()=>link.close(),800);return;
    }
    if(prev){const old=prev.link;prev.link=link;old.close()}
-   player=prev||{name,link,score:0,hits:0,gain:0};
+   player=prev||{name,link,score:0,hits:0,gain:0,streak:0};
    seen.set(link,Date.now());players.set(key,player);refresh();broadcast(player);
   };
   link.on("open",register);
@@ -198,11 +206,16 @@ export function host(app:HTMLElement,quiz:Quiz,seconds:number){
     if(d?.pong)return;
    }
    if(!p||p.link!==link||phase!=="ask"||p.answer!==undefined||d?.index!==index||typeof d.answer!=="string"||!d.answer.trim()||d.answer.length>120)return;
-   if(end&&Date.now()>=end){reveal();return}
+   const now=Date.now();
+   if(end&&now>=end){reveal();return}
    const q=quiz.questions[index];
    const ok=q.type==="short"?q.answer.some(a=>norm(a)===norm(d.answer)):d.answer===String(q.type==="ox"?(q.answer?0:1):q.answer);
    p.answer=d.answer;
-   if(ok){p.hits++;p.gain=500+(end?Math.round(500*(end-Date.now())/(seconds*1000)):0);p.score+=p.gain}
+   if(ok){
+    p.hits++;p.streak++;
+    p.gain=awardPoints(p.streak,end-now,seconds);
+    p.score+=p.gain;
+   }
    refresh();link.send({ack:index});
   });
   link.on("close",()=>{seen.delete(link);refresh()});link.on("error",refresh);
@@ -266,7 +279,15 @@ export function join(app:HTMLElement,code:string){
    }
    box.replaceChildren(title(d.phase==="final"?"🏆 최종 결과":d.gain?"정답! +"+d.gain+"점":d.submitted?"아쉬워요":"시간 종료"),
     line(nick+" · "+d.rank+"위 · "+d.score+"점"));
-   if(d.phase==="reveal")box.append(line("정답  "+d.solution),line(d.note));
+   if(d.phase==="reveal"){
+    if(d.gain){
+     const bonus=streakBonus(d.streak||1);
+     const speed=d.gain-BASE_POINTS-bonus;
+     box.append(line("기본 50점 · 속도 +"+speed+"점"));
+     if(bonus)box.append(h("b",{text:"🔥 "+d.streak+"연속 정답 · 보너스 +"+bonus+"점"}));
+    }else box.append(line("연속 정답 기록이 초기화됐어요."));
+    box.append(line("정답  "+d.solution),line(d.note));
+   }
    box.append(title("TOP 5"),...d.leaders.map(line));
   });
  };
