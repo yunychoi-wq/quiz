@@ -1,5 +1,6 @@
 // 학생 링크 QR 크게 보기(교실 TV·프로젝터용). QR은 브라우저에서 qrcode 패키지(MIT)로 만든다 — 외부 QR 서비스 없음.
 // 학생 화면 묶음이 커지지 않게 qrcode는 누를 때만 불러온다.
+import { DEFAULT_SHEET, ping } from "./results/sheet";
 import { sfx } from "./fx";
 import { h } from "./ui";
 
@@ -37,13 +38,22 @@ export async function showQr(info: QrInfo) {
   });
 
   const filter = info.attendance ? "" : "#quiz=" + encodeURIComponent(info.title) + "&mode=" + info.tone;
-  const scores = h("a", {class:"qr-scores",attrs:{href:"./rank.html?v=class3"+filter,target:"_blank",rel:"noopener noreferrer"}},
+  const sheet = info.attendance ? null : new URL(info.url, location.href).searchParams.get("s");
+  const badge = h("div", { class: "qr-badge", text: info.badge, attrs: { "aria-live": "polite" } });
+  if (!info.attendance) {
+    badge.textContent += sheet ? " · 연결 확인 중…" : " · 결과 수집 꺼짐";
+    if (sheet) void ping(sheet).then(r => {
+      badge.textContent = info.badge + (r.ok ? " · 🟢 결과 수집 중" : " · ⚠ 수집 서버 확인 실패");
+    });
+  }
+  const direct = "https://script.google.com/macros/s/AKfycbz81wlm9Qgab45DxHF5F7pD8gL-v-bGMtRTicrI9wM/dev?" + filter.slice(1);
+  const scores = h("a", {class:"qr-scores",attrs:{href:sheet===DEFAULT_SHEET ? direct : "./rank.html?v=class3"+filter,target:"_blank",rel:"noopener noreferrer"}},
     h("span",{class:"qr-cup",text:"🏆"}),
     h("span",{},h("strong",{text:"수업 순위표 열기"}),h("small",{text:info.attendance?"구글 시트 기록 · 실시간 순위는 방에서 확인":"교사용 · 새 탭에서 열기"})),
     h("span",{text:"↗",attrs:{"aria-hidden":"true"}}));
   dlg.append(
     h("div", { class: "qr-side" },
-      h("div", { class: "qr-badge", text: info.badge }),
+      badge,
       h("h2", { class: "qr-title", text: info.title }),
       info.attendance,
       h("ol", { class: "qr-steps" },

@@ -291,7 +291,7 @@ function studentLinkBox(parsed: ParsedQuiz, file: string | null) {
   preview.addEventListener("click", () => STUDENT_MODES[smode].start(parsed.quiz, () => void home()));
   const input = h("input", { class: "link-input", attrs: { type: "text", readonly: "" } });
   const urlFor = () => {
-    const sheetId = getTeacherSheetId();
+    const sheetId = getTeacherSheetId(smode);
     return `${location.origin}${location.pathname}?play=${encodeURIComponent(file ?? "")}${smode === "escape" ? "&mode=escape" : ""}${sheetId ? `&s=${sheetId}` : ""}`;
   };
   const buttons = {} as Record<StudentMode, HTMLButtonElement>;
@@ -309,6 +309,7 @@ function studentLinkBox(parsed: ParsedQuiz, file: string | null) {
   function apply() {
     for (const m of Object.keys(buttons) as StudentMode[]) buttons[m].classList.toggle("on", m === smode);
     input.value = urlFor();
+    box.querySelector(".sheet-row")?.replaceWith(sheetStatusRow(apply, smode));
   }
   head.append(pick);
   box.append(head);
@@ -351,7 +352,7 @@ function studentLinkBox(parsed: ParsedQuiz, file: string | null) {
         title: parsed.quiz.title,
         badge: STUDENT_MODES[smode].label,
         tone: smode,
-        collecting: !!getTeacherSheetId(),
+        collecting: !!getTeacherSheetId(smode),
       });
     } catch {
       alert("QR을 만들지 못했어요. 링크 복사로 나눠 주세요.");
@@ -360,7 +361,7 @@ function studentLinkBox(parsed: ParsedQuiz, file: string | null) {
     }
   });
   box.append(h("div", { class: "link-row" }, input, copy, preview), qr);
-  box.append(sheetStatusRow(apply));
+  box.insertBefore(sheetStatusRow(apply, smode), qr);
   return box;
 }
 

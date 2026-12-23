@@ -48,12 +48,15 @@ export function urlFromId(id: string): string | null {
 }
 
 // ---------- 선생님 쪽 설정 ----------
-export function getTeacherSheetId(): string | null {
-  return localStorage.getItem(TEACHER_KEY);
+export const DEFAULT_SHEET = "AKfycbwxWIQ6DZ3uKscqdNkG9BWO6c1GFzKMcPTkn1PQ5i32PGIgzYy_cMeGDnOXr8zuQyF7";
+export function getTeacherSheetId(mode: "solo" | "escape" = "solo"): string | null {
+  const saved = localStorage.getItem(TEACHER_KEY);
+  if (saved !== null) return ID_RE.test(saved) ? saved : null;
+  return mode === "solo" && location.hostname === "yunychoi-wq.github.io" && location.pathname.startsWith("/quiz/") ? DEFAULT_SHEET : null;
 }
 export function setTeacherSheetId(id: string | null) {
   if (id) localStorage.setItem(TEACHER_KEY, id);
-  else localStorage.removeItem(TEACHER_KEY);
+  else localStorage.setItem(TEACHER_KEY, "off");
 }
 
 /** 연결 확인: 웹 앱이 이 앱용인지 묻는다 */
