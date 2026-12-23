@@ -67,9 +67,9 @@ function options(q:Question){
 function solution(q:Question){
  return q.type==="choice"?q.choices[q.answer]:q.type==="ox"?(q.answer?"O":"X"):q.answer.join(" / ");
 }
-function shell(app:HTMLElement){
+function shell(app:HTMLElement,studentLeave?:HTMLButtonElement){
  const body=h("section",{class:"live"});
- const leave=button("나가기",()=>{if(confirm("배틀에서 나갈까요? 교사가 나가면 방이 종료됩니다."))location.assign(location.pathname)});
+ const leave=studentLeave??button("나가기",()=>{if(confirm("배틀에서 나갈까요? 교사가 나가면 방이 종료됩니다."))location.assign(location.pathname)});
  app.replaceChildren(h("div",{class:"live-wrap"},h("header",{},h("strong",{text:"⚡ 실시간 배틀"}),leave),body));
  window.scrollTo(0,0);
  return body;
@@ -227,7 +227,11 @@ export function host(app:HTMLElement,quiz:Quiz,seconds:number){
  });
 }
 export function join(app:HTMLElement,code:string){
- const box=shell(app),name=h("input",{attrs:{placeholder:"별명 (14자 이내)",maxlength:"14",autocomplete:"off"}}),pin=h("input",{attrs:{placeholder:"6자리 참여 코드",maxlength:"6",inputmode:"numeric"}});
+ const leave=button("나가기",()=>{
+  if(!confirm("배틀에서 나가고 학생 참여 화면으로 돌아갈까요?"))return;
+  location.replace(location.pathname+"?room=");
+ });
+ const box=shell(app,leave),name=h("input",{attrs:{placeholder:"별명 (14자 이내)",maxlength:"14",autocomplete:"off"}}),pin=h("input",{attrs:{placeholder:"6자리 참여 코드",maxlength:"6",inputmode:"numeric"}});
  pin.value=code;
  const warn=line("");
  const peer=new Peer(networkOptions);
@@ -284,7 +288,7 @@ export function join(app:HTMLElement,code:string){
    const d=raw as View & {error?:string;ack?:number;ping?:boolean};
    if(d.ping){if(link.open)link.send({pong:true});return}
    if(d.error){retry(d.error,false);return}
-   ready=true;joined=true;attempts=0;
+   leave.hidden=false;ready=true;joined=true;attempts=0;
    finished=d.phase==="final";
    window.scrollTo(0,0);
    if(d.ceremony?.medals?.length){
@@ -317,7 +321,7 @@ export function join(app:HTMLElement,code:string){
    box.append(title("TOP 5"),...d.leaders.map(line));
   });
  };
- function form(text:string){queued=false;attempts=0;clearTimeout(again);warn.textContent=text;box.replaceChildren(title("배틀 입장"),pin,name,button("참여하기",connect),warn,line("실명 대신 별명을 사용하세요. 교사가 진행하는 동안 이 탭을 열어 두세요."))}
+ function form(text:string){leave.hidden=true;queued=false;attempts=0;clearTimeout(again);warn.textContent=text;box.replaceChildren(title("배틀 입장"),pin,name,button("참여하기",connect),warn,line("실명 대신 별명을 사용하세요. 교사가 진행하는 동안 이 탭을 열어 두세요."))}
  window.setInterval(()=>{
   if(!finished&&current&&Date.now()-lastSeen>22000){
    if(current.open)current.close();
