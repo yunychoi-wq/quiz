@@ -1,4 +1,4 @@
-﻿import Peer, { type DataConnection } from "peerjs";
+﻿import Peer, { util, type DataConnection } from "peerjs";
 import { h } from "./ui";
 import { showQr } from "./qr-view";
 import type { Quiz, Question } from "./engine/quiz-schema";
@@ -54,6 +54,11 @@ type View={ceremony?:Ceremony;phase:Phase; index:number; count:number; question:
 const button=(text:string,click:()=>void)=>h("button",{text,on:{click}});
 const line=(text:string)=>h("p",{text});
 const title=(text:string)=>h("h2",{text});
+// Keep PeerJS defaults and try TCP to the same TURN servers alongside UDP.
+const networkOptions={config:{...util.defaultConfig,iceServers:util.defaultConfig.iceServers.map(server=>{
+ const urls=Array.isArray(server.urls)?server.urls:[server.urls];
+ return {...server,urls:urls.flatMap(url=>url.startsWith("turn:")&&!url.includes("?")?[url,url+"?transport=tcp"]:[url])};
+})}};
 const roomId=(code:string)=>"qb-class-v1-"+code;
 const norm=(v:string)=>v.trim().normalize("NFC").toLowerCase().replace(/\s+/g,"");
 function options(q:Question){
@@ -83,7 +88,7 @@ function grid(labels:string[],pick?:(i:number)=>void){
 }
 export function host(app:HTMLElement,quiz:Quiz,seconds:number){
  const box=shell(app),code=String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000);
- const peer=new Peer(roomId(code));
+ const peer=new Peer(roomId(code),networkOptions);
  const url=location.origin+location.pathname+"?room="+code;
  let phase:Phase="lobby",index=-1,end=0,timer=0;
  const players=new Map<string,Player>();
@@ -225,40 +230,61 @@ export function join(app:HTMLElement,code:string){
  const box=shell(app),name=h("input",{attrs:{placeholder:"별명 (14자 이내)",maxlength:"14",autocomplete:"off"}}),pin=h("input",{attrs:{placeholder:"6자리 참여 코드",maxlength:"6",inputmode:"numeric"}});
  pin.value=code;
  const warn=line("");
- const peer=new Peer();
+ const peer=new Peer(networkOptions);
  let current:DataConnection|undefined,queued=false; peer.on("open",()=>{if(queued){queued=false;connect()}});
- let lastSeen=0,attempts=0,again=0,finished=false;
+ let lastSeen=0,attempts=0,again=0,finished=false,joined=false;
+ const cancel=()=>{
+  queued=false;clearTimeout(again);attempts=0;
+  const old=current;current=undefined;old?.close();form("코드와 별명을 확인하고 다시 참여하세요.");
+ };
+ const waiting=(message:string)=>{
+  warn.textContent=message;
+  box.replaceChildren(title("배틀 입장 · "+(attempts+1)+"/"+(joined?4:2)+"차 시도"),warn,
+   line("선생님이 방을 열어 둔 상태인지 확인하세요."),button("취소하고 다시 입력",cancel));
+ };
  const connect=()=>{
   clearTimeout(again);
   const value=pin.value.trim(),nick=name.value.trim();
   if(!/^\d{6}$/.test(value)||!nick){warn.textContent="참여 코드와 별명을 입력하세요.";return}
-  if(!peer.open){queued=true;warn.textContent="연결 준비 중이에요. 잠시 기다리세요.";return}
+  if(peer.destroyed){form("입장 서버 연결이 종료됐어요. 이 페이지를 새로고침하세요.");return}
+  if(!peer.open){
+   queued=true;waiting("입장 서버에 연결 중…");
+   again=window.setTimeout(()=>{queued=false;form("입장 서버 응답이 없어요. 인터넷 연결을 확인하고 새로고침하세요.")},12000);
+   return;
+  }
   const id="live-"+value;
   const key=sessionStorage.getItem(id)||Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,"0")).join("");
   sessionStorage.setItem(id,key);
-  const old=current;current=undefined;old?.close();warn.textContent="교사와 연결 중…";
+  const old=current;current=undefined;old?.close();waiting("교사와 연결 중…");
   const link=current=peer.connect(roomId(value),{reliable:true,metadata:{key,name:nick}});
   lastSeen=Date.now();
   const retry=(text:string,auto=true)=>{
    if(current!==link||finished)return;
    current=undefined;link.close();
-   if(auto&&attempts++<3){
-    box.replaceChildren(title("다시 연결하는 중…"),line("같은 별명과 점수로 복귀합니다."));
+   if(auto&&attempts<(joined?3:1)){
+    attempts++;
+    waiting(text+" 자동으로 다시 시도합니다.");
     again=window.setTimeout(connect,1000*attempts);
    }else form(text);
   };
   let ready=false;
-  setTimeout(()=>{if(!ready)retry("연결 시간 초과 · 코드를 확인하고 다시 시도하세요.")},16000);
-  link.on("error",()=>retry("연결 오류 · 다시 입장하세요."));
-  link.on("close",()=>retry("연결이 끊겼어요. 같은 탭에서 다시 입장하세요."));
+  const onChannel=()=>{if(current===link&&!ready)warn.textContent="교사 기기 연결됨 · 입장 승인 대기 중…"};
+  link.on("open",onChannel);
+  const hint="교사 기기와 연결되지 않았어요. 방 코드를 확인하고, 계속되면 다른 네트워크에서 시도하세요.";
+  setTimeout(()=>{
+   if(current!==link||ready||link.open)return;
+   warn.textContent=link.peerConnection?.remoteDescription?"교사 응답 확인 · 기기 간 연결이 지연되고 있어요.":"교사 응답 대기 중 · 최신 방 코드인지 확인하세요.";
+  },4000);
+  setTimeout(()=>{if(!ready)retry(link.open?"교사 화면에서 방을 확인하세요.":hint)},joined?16000:12000);
+  link.on("error",()=>retry(hint));
+  link.on("close",()=>retry(joined?"연결이 끊겼어요. 같은 탭에서 다시 입장하세요.":hint));
   link.on("data",raw=>{
    if(current!==link)return;
-   ready=true;
    lastSeen=Date.now();
    const d=raw as View & {error?:string;ack?:number;ping?:boolean};
    if(d.ping){if(link.open)link.send({pong:true});return}
    if(d.error){retry(d.error,false);return}
-   attempts=0;
+   ready=true;joined=true;attempts=0;
    finished=d.phase==="final";
    window.scrollTo(0,0);
    if(d.ceremony?.medals?.length){
@@ -291,7 +317,7 @@ export function join(app:HTMLElement,code:string){
    box.append(title("TOP 5"),...d.leaders.map(line));
   });
  };
- function form(text:string){warn.textContent=text;box.replaceChildren(title("배틀 입장"),pin,name,button("참여하기",connect),warn,line("실명 대신 별명을 사용하세요. 교사가 진행하는 동안 이 탭을 열어 두세요."))}
+ function form(text:string){queued=false;attempts=0;clearTimeout(again);warn.textContent=text;box.replaceChildren(title("배틀 입장"),pin,name,button("참여하기",connect),warn,line("실명 대신 별명을 사용하세요. 교사가 진행하는 동안 이 탭을 열어 두세요."))}
  window.setInterval(()=>{
   if(!finished&&current&&Date.now()-lastSeen>22000){
    if(current.open)current.close();
@@ -304,7 +330,7 @@ export function join(app:HTMLElement,code:string){
  peer.on("error",e=>{
   if(finished||current?.open)return;
   const old=current;current=undefined;old?.close();clearTimeout(again);
-  form("방 코드와 네트워크를 확인하세요. ("+e.type+")");
+  form(e.type==="peer-unavailable"?"이 코드로 열린 방을 찾지 못했어요. 선생님 화면의 최신 QR을 다시 찍어 주세요.":"입장 서버와 연결되지 않았어요. 네트워크를 확인하세요. ("+e.type+")");
  });
  peer.on("disconnected",()=>{if(!peer.destroyed)peer.reconnect()});
  form("");
