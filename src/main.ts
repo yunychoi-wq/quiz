@@ -49,7 +49,7 @@ const MODE_RULES: Record<TeamMode, string[]> = {
 const settings: SurvivalSettings = {
   teamCount: 6,
   hearts: 3,
-  seconds: 15,
+  seconds: 20,
   shuffleQuestions: false,
 };
 
